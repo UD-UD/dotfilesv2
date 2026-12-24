@@ -11,9 +11,28 @@
 refs="$(cat; echo x)"
 refs="${refs%x}"
 
+# lazygit runs the push in a terminal of its own and keeps the keys for itself:
+# the question would show there and wait for an answer that cannot be typed.
+inside_lazygit() {
+  local parent=$PPID
+  while [[ "${parent:-0}" -gt 1 ]]; do
+    # shellcheck disable=SC2046
+    set -- $(ps -o ppid=,comm= -p "$parent" 2>/dev/null)
+    [[ "${2##*/}" == lazygit ]] && return 0
+    parent=$1
+  done
+  return 1
+}
+
 # Ask only when someone is there to answer (not CI, scripts, etc.). stdin is the
 # ref list, so the answer has to come from the terminal itself.
-if [[ -t 1 || -t 2 ]] && { : < /dev/tty; } 2>/dev/null; then
+someone_there() {
+  [[ -t 1 || -t 2 ]] && { : < /dev/tty; } 2>/dev/null
+}
+
+if someone_there && inside_lazygit; then
+  echo "Pre-push reminder: check for secrets and personal information (not asked inside lazygit)." >&2
+elif someone_there; then
   # Colors
   YELLOW='\033[1;33m'
   NC='\033[0m'
