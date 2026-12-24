@@ -21,9 +21,18 @@ if [[ ! -d "$BACKUP_DIR" ]]; then
   exit 1
 fi
 
-# Without this, a wrong folder would still remove every link below
-if [[ ! -d "$BACKUP_DIR/HOME" ]]; then
-  echo "Error: No HOME/ folder in $BACKUP_DIR - nothing to revert"
+# Without this, a wrong folder would still remove every link below. The name is
+# matched as it is stored: a Mac's disk ignores case, so a plain test would also
+# accept the home/ folder of a backup made by the older backup.sh, which is a
+# copy of the repo and not anyone's own files.
+if [[ -z "$(find "$BACKUP_DIR/" -maxdepth 1 -type d -name HOME)" ]]; then
+  if compgen -G "$BACKUP_DIR/home_*" >/dev/null; then
+    echo "Error: $BACKUP_DIR was made by an older backup.sh, in a layout this script cannot restore."
+    echo "Your own files are the home_* files in it. Put one back by hand, for example:"
+    echo "  rm ~/.zshrc && cp \"$BACKUP_DIR/home_zshrc\" ~/.zshrc"
+  else
+    echo "Error: No HOME/ folder in $BACKUP_DIR - nothing to revert"
+  fi
   exit 1
 fi
 BACKUP_DIR="$(cd "$BACKUP_DIR" && pwd)"
