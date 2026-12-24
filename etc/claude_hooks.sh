@@ -38,6 +38,8 @@ fi
 read_settings() {
   current='{}'
   [[ -e "$settings" ]] && current="$(cat "$settings")"
+  # An empty file holds no settings; jq would read it as nothing at all.
+  [[ -z "${current//[[:space:]]/}" ]] && current='{}'
   missing="$(jq -r '
     def wired(event): any(.hooks[event][]?.hooks[]?; (.command // "") | contains("follow-agent.sh"));
     if type != "object" then error("not an object") else . end
