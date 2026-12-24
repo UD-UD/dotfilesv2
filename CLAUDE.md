@@ -31,6 +31,7 @@ dotfilesv2/
 │   └── install.sh          # Interactive Homebrew package installer
 ├── etc/
 │   ├── symlink_dotfiles.sh # Creates symlinks from home/ to ~/
+│   ├── claude_hooks.sh     # Adds the Claude Code hook entries (asks first)
 │   ├── backup.sh           # Backup before changes
 │   └── revert.sh           # Revert to backup
 ├── git/
@@ -86,7 +87,7 @@ Interactive package installer:
 - Detects Apple Silicon vs Intel
 - Shows package status (installed/outdated/missing)
 - Asks for confirmation before each action
-- Packages: starship, zoxide, fzf, eza, bat, ripgrep, fd, git-delta, gh, fnm, neovim, lazygit, tree-sitter-cli
+- Packages: starship, zoxide, fzf, eza, bat, ripgrep, fd, git-delta, gh, fnm, neovim, lazygit, tree-sitter-cli, jq
 
 ## Migration & Custom Configuration Preservation
 
@@ -245,6 +246,9 @@ export GITHUB_TOKEN="ghp_..."
 1. Add file to `home/` directory
 2. Use `.sh` extension for shell files (stripped during symlink)
 3. Run `./etc/symlink_dotfiles.sh` to create links
+
+`upgrade.sh` runs the same script after its pull, which is how a file added
+here reaches a machine that was set up earlier. Keep the script safe to repeat.
 
 ### Files with PII
 Files containing personal info (name, email) use a template pattern:
@@ -470,6 +474,17 @@ their own terminal panes. Key points:
   a pane with no Neovim behind it (lazygit's editor, a search opened from a
   shell pane) has no code help. Outside Rex there are no panes, and the one
   Neovim runs the server itself as usual.
+- **The folder view follows Claude Code.** `pair` (`home/.zshrc.sh`) opens the
+  folder view beside Claude Code. `claude/follow-agent.sh`, linked into
+  `~/.claude/` and run by three Claude Code hooks (SessionStart, CwdChanged,
+  and PostToolUse on EnterWorktree|ExitWorktree), hands the hook's JSON to
+  every listening Neovim. `~/.claude/settings.json` is the person's own and is
+  never linked: `etc/claude_hooks.sh`, run by `bootstrap.sh` and `upgrade.sh`,
+  adds the missing entries with `jq` after asking, and writes nothing unless
+  the result still holds every key the file had. A Neovim in the same Rex tab as the session changes
+  its working folder to match and drops the TypeScript server it had for the
+  folder it left. CwdChanged is known to fire for a `cd`; whether it also
+  fires for EnterWorktree is not documented, hence the PostToolUse entry.
 
 ### Starship prompt settings
 Key settings in `home/.config/starship.toml`:

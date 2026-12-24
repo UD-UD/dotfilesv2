@@ -135,8 +135,13 @@ Keep everything up to date with the upgrade script:
 
 This will:
 - Pull latest dotfiles changes
+- Link anything the repo has added since this machine was set up
 - Update zsh plugins (git submodules)
 - Upgrade Homebrew packages (starship, zoxide, fzf, etc.)
+- Offer to switch on the Claude Code hooks (see "Working beside Claude Code")
+
+The upgrade that first brings in a newer `upgrade.sh` still runs the old one to
+its end, so run it a second time to get the steps that were added.
 
 ## Usage
 
@@ -264,6 +269,8 @@ to the next best thing, or is simply not offered.
 | Find a file or folder from any pane (Cmd+P) | Yes | No | No |
 | Quick help list | Cmd+/ or `qq`, in a floating pane | `qq`, or Space q in Neovim (full screen) | `qq`, or Space q in Neovim (full screen) |
 | Lazygit | Cmd+Shift+G, in a floating pane; `e` opens Neovim beside it | Type `lazygit`; `e` opens git's editor | Type `lazygit`; `e` opens git's editor |
+| `pair`: Claude Code with the folder view in a pane beside it | Yes | Starts Claude Code alone | Starts Claude Code alone |
+| Folder view follows Claude Code into a worktree | Yes, for a folder view in the same tab | No | No |
 | Claude and Amp sessions come back after a restart | Yes | No | No |
 | Live theme switch (`gtheme`) and low-DPI font (`gfont`) | No | Yes | No |
 | Look (font, theme, icons) set up by this repo | Settings file only; fonts and theme are set in the app | Yes: config and four themes | No: set a Nerd Font and a theme in the app |
@@ -278,6 +285,33 @@ Notes:
 - The Rex column is the one exercised while building this. The other two follow
   from how it is built — Neovim run with Rex hidden takes the same path — but
   each app's own look was not checked there.
+
+### Working beside Claude Code (Rex)
+
+`pair` splits the pane: Claude Code stays on the left, the Neovim folder view
+opens on the right. Anything after `pair` goes to `claude` (`pair --resume`).
+
+When Claude Code moves into another folder — a git worktree it starts work in,
+or back out of one — the folder view in the same tab moves with it, and so do
+the searches and lazygit opened from either pane, since each starts in the
+folder its pane is in. This needs three entries in Claude Code's own settings.
+Setup and upgrade offer to add them; to do it at any other time, run:
+
+```bash
+./etc/claude_hooks.sh
+```
+
+It adds only what is missing, asks first, changes nothing else in the file and
+keeps a copy of it as it was. To add them by hand instead, these go in the
+`hooks` of `~/.claude/settings.json`:
+
+```json
+"SessionStart": [{ "hooks": [{ "type": "command", "command": "\"$HOME\"/.claude/follow-agent.sh 2>/dev/null || true", "async": true, "timeout": 10 }] }],
+"CwdChanged":   [{ "hooks": [{ "type": "command", "command": "\"$HOME\"/.claude/follow-agent.sh 2>/dev/null || true", "async": true, "timeout": 10 }] }],
+"PostToolUse":  [{ "matcher": "EnterWorktree|ExitWorktree", "hooks": [{ "type": "command", "command": "\"$HOME\"/.claude/follow-agent.sh 2>/dev/null || true", "async": true, "timeout": 10 }] }]
+```
+
+If `SessionStart` is already there, add the entry to its list instead.
 
 ## Directory Structure
 
@@ -306,6 +340,7 @@ dotfilesv2/
 │   └── install.sh          # Interactive Homebrew installer
 ├── etc/
 │   ├── symlink_dotfiles.sh # Creates symlinks
+│   ├── claude_hooks.sh     # Adds the Claude Code hook entries
 │   ├── backup.sh           # Backup before changes
 │   └── revert.sh           # Revert to backup
 ├── bootstrap.sh            # Full setup script
@@ -375,6 +410,7 @@ Edit `install/install.sh`:
 - `neovim` — Modern vim
 - `lazygit` — Full-screen git UI; Cmd+Shift+G in Rex opens it in a floating pane
 - `tree-sitter-cli` — Builds the language parsers Neovim colours code with (on its first start)
+- `jq` — Reads and edits JSON; the Claude Code status line and hook set-up use it
 - `fnm` — Fast Node.js manager
 - `python3` — Python
 
