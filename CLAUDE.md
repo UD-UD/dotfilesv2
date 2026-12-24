@@ -67,6 +67,7 @@ Main entry point. **Load order is critical** for proper initialization:
 Core shell configuration:
 - Directory navigation options (AUTO_CD, PUSHD_*)
 - History settings (50k lines, dedup, share)
+- A shell whose folder has been removed steps up to the nearest one still there
 - LS_COLORS and aliases
 - Modern tool aliases (eza, bat) if installed
 

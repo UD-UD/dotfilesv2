@@ -796,7 +796,12 @@ local function refresh_review()
   if view and view.update_files then view:update_files() end
 end
 
+-- Set further down, where Neovim moves between projects: an agent can also
+-- remove the very folder this Neovim is working in.
+local leave_removed_folder = function() end
+
 local function on_outside_change()
+  leave_removed_folder()
   reload_unmodified()
   refresh_review()
 end
@@ -815,7 +820,8 @@ local function watch_project()
     watcher = nil
   end
   -- Only inside a git project: a recursive watch on $HOME or / would be huge.
-  local root = vim.fs.root(vim.uv.cwd(), '.git')
+  local here = vim.uv.cwd() -- nil in a folder that has been removed
+  local root = here and vim.fs.root(here, '.git')
   if not root then return end
   watcher = assert(vim.uv.new_fs_event())
   watcher:start(root, { recursive = true }, function(err, path)
@@ -825,6 +831,9 @@ local function watch_project()
     -- check the review screen runs, so reacting to .git would loop. A new
     -- commit is the one change in there worth a refresh.
     if path:find('^%.git/') and path ~= '.git/logs/HEAD' then return end
+    -- At once, not after the wait below: the folder view checks its folder
+    -- 100 ms after a change and fails on one that is no longer there.
+    if not vim.uv.cwd() then return vim.schedule(leave_removed_folder) end
     -- One refresh per 150 ms of changes. The wait is not restarted by each
     -- event: a dev server or test run that keeps writing would then put the
     -- refresh off for as long as it runs.
@@ -1081,7 +1090,8 @@ end
 local function work_in(folder)
   if vim.fn.isdirectory(folder) == 0 then return end
   folder = project_of(folder)
-  if folder == project_of(vim.fn.getcwd()) then return end
+  local here = vim.uv.cwd() -- nil in a folder that has been removed
+  if here and folder == project_of(here) then return end
   vim.cmd.cd(vim.fn.fnameescape(folder))
   -- The helper has read the project that was left, which is of no use here.
   -- It goes, with the unseen copies of files it was reading for the panes; a
@@ -1099,6 +1109,29 @@ local function work_in(folder)
   end
   vim.notify('Now in ' .. vim.fn.fnamemodify(folder, ':~'))
 end
+
+-- An agent that is done removes its worktree, and Neovim may still be in it.
+-- A program in a removed folder is nowhere: the folder view, the searches and
+-- anything started from this pane fail. Neovim then moves to the project of
+-- the nearest folder that is still there, which for a worktree kept inside its
+-- project is the project it was a copy of.
+local last_folder = vim.uv.cwd() or vim.env.PWD or ''
+vim.api.nvim_create_autocmd('DirChanged', {
+  callback = function() last_folder = vim.uv.cwd() or last_folder end,
+})
+
+leave_removed_folder = function()
+  if vim.uv.cwd() then return end
+  local still_there = last_folder
+  -- A shell started in a removed folder cannot say where it was (PWD is ".").
+  if still_there:sub(1, 1) ~= '/' then still_there = assert(vim.uv.os_homedir()) end
+  while vim.fn.isdirectory(still_there) == 0 do
+    still_there = vim.fs.dirname(still_there)
+  end
+  vim.notify('The working folder has been removed')
+  work_in(still_there)
+end
+leave_removed_folder() -- Neovim may have been started in one
 
 -- Called from outside by claude/follow-agent.sh, a Claude Code hook, in every
 -- Neovim that is listening: `event` is what the hook was told, as JSON, and
