@@ -59,10 +59,28 @@ fi
 restored=0
 unlinked=0
 
-# Remove every link on the way from $HOME down to $HOME/$1, so that a copy can
-# never write through one into the repo.
+# True when the link $1 leads into the repo, going by what it says or by where
+# it ends up (a relative link, or one that gets there through another link).
+into_repo() {
+  local to real
+  to="$(readlink "$1")"
+  if [[ "$to/" == "$DOTFILES_DIR/"* || "$to/" == "$DOTFILES_REAL/"* ]]; then
+    return 0
+  fi
+  real="$(cd "$1" 2>/dev/null && pwd -P)" \
+    || real="$(cd "$(dirname "$1")" 2>/dev/null && cd "$(dirname "$to")" 2>/dev/null && pwd -P)" \
+    || return 1
+  [[ "$real/" == "$DOTFILES_REAL/"* ]]
+}
+
+# Clear the way from $HOME down to $HOME/$1, so that a copy can never write
+# through a link into the repo. A link into the repo is removed. A link the
+# person made is theirs: as a folder on the way it is followed, and it is
+# removed only when it is the very thing being put back ($2 = replace).
+# Fails when a link of theirs that leads to no folder blocks the way.
 unlink_path() {
   local rest="$1"
+  local last="$2"
   local current="$HOME"
   while [[ -n "$rest" ]]; do
     current="$current/${rest%%/*}"
@@ -71,10 +89,13 @@ unlink_path() {
     else
       rest=""
     fi
-    if [[ -L "$current" ]]; then
+    [[ -L "$current" ]] || continue
+    if into_repo "$current" || [[ -z "$rest" && "$last" == replace ]]; then
       echo "  Removing link: $current -> $(readlink "$current")"
       rm "$current"
       unlinked=$((unlinked + 1))
+    elif [[ ! -d "$current" ]]; then
+      return 1
     fi
   done
 }
@@ -95,7 +116,13 @@ while IFS= read -r -d '' saved; do
   path="${saved#"$BACKUP_DIR"/HOME/}"
   target="$HOME/$path"
 
-  unlink_path "$path"
+  # A folder in the backup only holds what is inside it; a file or a saved link
+  # is put back in place of whatever is there now.
+  if [[ -d "$saved" ]] && [[ ! -L "$saved" ]]; then last=keep; else last=replace; fi
+  if ! unlink_path "$path" "$last"; then
+    echo "  Skipping (a link of your own that leads nowhere is in the way): $target"
+    continue
+  fi
 
   if inside_repo "$target"; then
     echo "  Skipping (inside the dotfiles repo): $target"
