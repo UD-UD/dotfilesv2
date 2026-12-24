@@ -174,9 +174,24 @@ alias zc='rm -f ~/.zcompdump*; exec zsh'  # Clear completion cache
 # claude (pair --resume). The folder view then follows the session into a
 # worktree (claude/follow-agent.sh). Panes are Rex's; elsewhere this is claude.
 function pair() {
+  # Checked first, so a pane is never opened beside a command that is not there.
+  if (( ! $+commands[claude] )); then
+    echo "pair: Claude Code (the claude command) is not installed."
+    return 1
+  fi
   if [[ -n "$REX_BLOCK" ]] && (( $+commands[rex] && $+commands[nvim] )); then
-    rex split -b "$REX_BLOCK" -c "$PWD" --ratio 20 --focus=false --label files -- nvim >/dev/null \
-      || echo "pair: could not open the folder view beside this pane."
+    # One folder view to a tab: a second `pair` there uses the one already open.
+    # (Not checked without jq; then a second one opens.)
+    local open=0
+    if (( $+commands[jq] )); then
+      open=$(rex api call -s "$REX_BLOCK" session.view 2>/dev/null | jq --arg me "$REX_BLOCK" '
+        [ .windows[] | select(any(.layers[].blocks[]; .block_id == $me))
+          | .layers[].blocks[] | select(.label == "files") ] | length' 2>/dev/null)
+    fi
+    if (( ${open:-0} == 0 )); then
+      rex split -b "$REX_BLOCK" -c "$PWD" --ratio 20 --focus=false --label files -- nvim >/dev/null \
+        || echo "pair: could not open the folder view beside this pane."
+    fi
   else
     echo "pair: the folder view beside Claude Code needs Rex and Neovim; starting Claude Code alone."
   fi
