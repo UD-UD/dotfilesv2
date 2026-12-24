@@ -32,22 +32,25 @@ if ! command -v jq &>/dev/null; then
   exit 0
 fi
 
-[[ -e "$settings" ]] || current='{}'
-[[ -e "$settings" ]] && current="$(cat "$settings")"
-
-# Which of the three are not there yet. An entry counts as present when any
-# hook of that event already runs follow-agent.sh, however it is written.
-missing="$(jq -r '
-  def wired(event): any(.hooks[event][]?.hooks[]?; (.command // "") | contains("follow-agent.sh"));
-  if type != "object" then error("not an object") else . end
-  | . as $settings
-  | [ "SessionStart", "CwdChanged", "PostToolUse" ] | map(select(. as $event | $settings | wired($event) | not)) | join(" ")
-' <<< "$current" 2>/dev/null)" || {
-  say "$settings is not something jq can read; left as it is."
-  say "Add the entries by hand: see \"Working beside Claude Code\" in the README."
-  exit 0
+# Reads the file as it is now into `current`, and the entries it lacks into
+# `missing`. An entry counts as present when any hook of that event already
+# runs follow-agent.sh, however it is written.
+read_settings() {
+  current='{}'
+  [[ -e "$settings" ]] && current="$(cat "$settings")"
+  missing="$(jq -r '
+    def wired(event): any(.hooks[event][]?.hooks[]?; (.command // "") | contains("follow-agent.sh"));
+    if type != "object" then error("not an object") else . end
+    | . as $settings
+    | [ "SessionStart", "CwdChanged", "PostToolUse" ] | map(select(. as $event | $settings | wired($event) | not)) | join(" ")
+  ' <<< "$current" 2>/dev/null)" || {
+    say "$settings is not something jq can read; left as it is."
+    say "Add the entries by hand: see \"Working beside Claude Code\" in the README."
+    exit 0
+  }
 }
 
+read_settings
 if [[ -z "$missing" ]]; then
   say "Already switched on."
   exit 0
@@ -71,6 +74,14 @@ if [[ ! "${answer:-y}" =~ ^[Yy]$ ]]; then
   exit 0
 fi
 
+# Read again: the question may have waited a long time, and Claude Code saves
+# to this file itself. What it wrote meanwhile must not be written over.
+read_settings
+if [[ -z "$missing" ]]; then
+  say "Already switched on."
+  exit 0
+fi
+
 # Each missing entry is added as a group of its own, so the entries already
 # there are not rearranged.
 updated="$(jq --arg run "$command_line" --arg missing "$missing" '
@@ -86,16 +97,47 @@ updated="$(jq --arg run "$command_line" --arg missing "$missing" '
 
 # A broken settings file switches every setting in it off, so nothing is
 # written unless the result reads back as an object that still has its keys.
-if [[ -z "$updated" ]] || ! jq -e --argjson before "$current" \
-  'type == "object" and (($before | keys) - keys | length == 0)' <<< "$updated" >/dev/null 2>&1; then
+still_whole() {
+  jq -e --argjson before "$current" 'type == "object" and (($before | keys) - keys | length == 0)' "$@" >/dev/null 2>&1
+}
+if [[ -z "$updated" ]] || ! still_whole <<< "$updated"; then
   say "Could not work out the change safely; $settings is left as it is."
   exit 0
 fi
 
+# The new text goes into a file of its own first and is read back from disk.
+# Only then is the real file touched, so a full disk or a folder that cannot
+# be written to stops here with the settings as they were.
+draft="$settings.follow-agent-draft"
+trap 'rm -f "$draft"' EXIT
 if [[ -e "$settings" ]]; then
-  cp -p "$settings" "$settings.before-follow-agent"
-  say "Copy of the file as it was: $settings.before-follow-agent"
+  kept="$settings.before-follow-agent"
+  if ! cp -p "$settings" "$kept"; then
+    say "Could not keep a copy of $settings; left as it is."
+    exit 1
+  fi
+  cp -p "$settings" "$draft" 2>/dev/null # for the file's permissions
 fi
-# Written through the existing file, so a link or its permissions stay.
-printf '%s\n' "$updated" > "$settings"
+if ! printf '%s\n' "$updated" > "$draft" || ! still_whole "$draft"; then
+  say "Could not write the change out; $settings is left as it is."
+  exit 1
+fi
+
+if [[ -L "$settings" ]]; then
+  # A link is written through, so it stays a link. The draft above has shown
+  # there is room; if this still fails, the copy is put back.
+  if ! cat "$draft" > "$settings" || ! still_whole "$settings"; then
+    [[ -n "$kept" ]] && cat "$kept" > "$settings" 2>/dev/null
+    say "Writing $settings failed. Check it${kept:+ against the copy: $kept}"
+    exit 1
+  fi
+else
+  # Swapped in whole: the file is never left half written.
+  if ! mv -f "$draft" "$settings"; then
+    say "Could not put the change in place; $settings is left as it is."
+    exit 1
+  fi
+fi
+
+[[ -n "$kept" ]] && say "Copy of the file as it was: $kept"
 say "Added: $missing"
