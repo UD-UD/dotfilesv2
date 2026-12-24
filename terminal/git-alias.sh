@@ -111,7 +111,17 @@ function gnew() {
     echo "Usage: gnew <branch-name>"
     return 1
   fi
-  git checkout main 2>/dev/null || git checkout master
+  # Pick the base first: falling back to master because switching to main
+  # failed would branch from, and push, the wrong base.
+  local base=master
+  if git rev-parse -q --verify refs/heads/main >/dev/null ||
+     git rev-parse -q --verify refs/remotes/origin/main >/dev/null; then
+    base=main
+  fi
+  if ! git checkout "$base"; then
+    print "\033[0;31mError: Could not switch to $base. No branch created.\033[0m"
+    return 1
+  fi
   git pull --rebase
   git checkout -b "$branch"
   git push -u origin "$branch"
@@ -207,8 +217,15 @@ function gundo() {
   read response
 
   if [[ "$response" =~ ^[Yy]$ ]]; then
-    git reset --hard "$remote/$branch"
-    git clean -fd
+    # clean deletes untracked files for good, so only after the reset worked
+    if ! git reset --hard "$remote/$branch"; then
+      print "\033[0;31mError: Could not reset to $remote/$branch (never pushed?). Nothing was deleted.\033[0m"
+      return 1
+    fi
+    if ! git clean -fd; then
+      print "\033[0;31mError: Reset done, but removing untracked files failed.\033[0m"
+      return 1
+    fi
     print ""
     print "  \033[0;32m✓ Reset complete. Local now matches $remote/$branch\033[0m"
     print ""
@@ -227,6 +244,12 @@ function gundo-remote() {
 
   if [[ -z "$branch" ]]; then
     print "\033[0;31mError: Not on a branch\033[0m"
+    return 1
+  fi
+
+  # reset --hard below would throw uncommitted work away
+  if [[ -n "$(git status --porcelain --untracked-files=no)" ]]; then
+    print "\033[0;31mError: You have uncommitted changes. Commit or stash them first.\033[0m"
     return 1
   fi
 
@@ -299,7 +322,8 @@ function _gclone_real() {
 
   if [[ ${#identities[@]} -eq 1 ]]; then
     # Only one identity, use it automatically
-    local identity=(${(s:|:)identities[1]})
+    # "@" keeps an empty field, so an empty name cannot shift the email into it
+    local identity=("${(@s:|:)identities[1]}")
     local selected_alias="${identity[1]}"
     local selected_name="${identity[2]}"
     local selected_email="${identity[3]}"
@@ -312,7 +336,7 @@ function _gclone_real() {
 
     local i=1
     for id in $identities; do
-      local parts=(${(s:|:)id})
+      local parts=("${(@s:|:)id}")
       echo "  $i) ${parts[1]} - ${parts[2]} <${parts[3]}>"
       ((i++))
     done
@@ -327,68 +351,24 @@ function _gclone_real() {
       return $?
     fi
 
-    local selected=(${(s:|:)identities[$selection]})
+    local selected=("${(@s:|:)identities[$selection]}")
     local selected_alias="${selected[1]}"
     local selected_name="${selected[2]}"
     local selected_email="${selected[3]}"
   fi
 
-  # Extract repository URL and destination from arguments
-  local clone_url=""
-  local clone_dest=""
-  local -a git_args=()
-
-  # Parse arguments (handle various git clone formats)
-  for arg in "$@"; do
-    if [[ "$arg" =~ ^(https?://|git://|ssh://|git@|[^@]+@[^:]+:) ]]; then
-      clone_url="$arg"
-    elif [[ "$arg" =~ ^- ]]; then
-      git_args+=("$arg")
-    elif [[ -n "$clone_url" ]] && [[ -z "$clone_dest" ]]; then
-      clone_dest="$arg"
-    else
-      git_args+=("$arg")
-    fi
-  done
-
-  # Execute git clone
   echo ""
   echo "Cloning with identity: $selected_alias"
 
-  if [[ -n "$clone_dest" ]]; then
-    command git clone "${git_args[@]}" "$clone_url" "$clone_dest"
-  else
-    command git clone "${git_args[@]}" "$clone_url"
-  fi
+  # "clone -c" writes into the new repo's own config, so the caller's arguments
+  # pass through untouched and nothing has to work out where the repo landed.
+  command git clone -c "user.name=$selected_name" -c "user.email=$selected_email" "$@" || return $?
 
-  local clone_status=$?
-  if [[ $clone_status -ne 0 ]]; then
-    return $clone_status
-  fi
-
-  # Determine actual clone destination
-  local repo_dir
-  if [[ -n "$clone_dest" ]]; then
-    repo_dir="$clone_dest"
-  else
-    # Extract repo name from URL
-    repo_dir=$(basename "$clone_url" .git)
-  fi
-
-  # Set local git config in the cloned repository
-  if [[ -d "$repo_dir" ]]; then
-    (
-      cd "$repo_dir" || return 1
-      git config user.name "$selected_name"
-      git config user.email "$selected_email"
-
-      echo ""
-      echo "  ✓ Git identity configured:"
-      echo "    Name:  $selected_name"
-      echo "    Email: $selected_email"
-      echo ""
-    )
-  fi
+  echo ""
+  echo "  ✓ Git identity configured:"
+  echo "    Name:  $selected_name"
+  echo "    Email: $selected_email"
+  echo ""
 }
 
 # Identity-aware clone (use 'gclone' instead of 'git clone' when you want identity selection)

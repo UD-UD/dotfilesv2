@@ -17,6 +17,8 @@ dotfilesv2/
 │   ├── .gitignore          # Global gitignore (→ ~/.gitignore)
 │   ├── .hushlogin          # Suppress "Last login" message (→ ~/.hushlogin)
 │   └── .config/
+│       ├── nvim/           # Neovim settings (→ ~/.config/nvim)
+│       ├── rex/            # Rex terminal settings (→ ~/.config/rex)
 │       └── starship.toml   # Prompt config (→ ~/.config/starship.toml)
 ├── terminal/               # Shell modules (sourced by .zshrc.sh)
 │   ├── start.sh            # Core options, history, aliases, h() help
@@ -29,11 +31,14 @@ dotfilesv2/
 │   └── install.sh          # Interactive Homebrew package installer
 ├── etc/
 │   ├── symlink_dotfiles.sh # Creates symlinks from home/ to ~/
+│   ├── claude_hooks.sh     # Adds the Claude Code hook entries (asks first)
 │   ├── backup.sh           # Backup before changes
 │   └── revert.sh           # Revert to backup
 ├── git/
 │   ├── git-setup.sh        # Initialize new repos
 │   └── git-summary.sh      # Commit statistics
+├── docs/
+│   └── neovim-and-rex.md   # How the Neovim, Rex and Claude Code side fits together
 ├── setup.sh                # Remote curl installer (clones + bootstraps)
 ├── bootstrap.sh            # Full setup for new machines
 └── upgrade.sh              # Update packages, plugins, and repo
@@ -84,7 +89,7 @@ Interactive package installer:
 - Detects Apple Silicon vs Intel
 - Shows package status (installed/outdated/missing)
 - Asks for confirmation before each action
-- Packages: starship, zoxide, fzf, eza, bat, ripgrep, fd, git-delta, gh, fnm, neovim
+- Packages: starship, zoxide, fzf, eza, bat, ripgrep, fd, git-delta, gh, fnm, neovim, lazygit, tree-sitter-cli, jq
 
 ## Migration & Custom Configuration Preservation
 
@@ -107,8 +112,8 @@ When installing these dotfiles on a machine with existing configurations, the bo
 - System-level tools (Homebrew) are auto-detected - no action needed
 
 **3. Bootstrap Continues**
-- Backs up existing dotfiles to `~/dotfiles_backup_YYYYMMDD_HHMMSS/`
-- Symlinks new dotfiles
+- Symlinks new dotfiles; a real file or folder already in the way is moved to
+  `~/dotfiles_backup_YYYYMMDD_HHMMSS/HOME/<same path>`, never deleted
 - Your custom configs in `~/.zshrc.local` take precedence
 
 ### Custom Homebrew Installations
@@ -244,6 +249,9 @@ export GITHUB_TOKEN="ghp_..."
 2. Use `.sh` extension for shell files (stripped during symlink)
 3. Run `./etc/symlink_dotfiles.sh` to create links
 
+`upgrade.sh` runs the same script after its pull, which is how a file added
+here reaches a machine that was set up earlier. Keep the script safe to repeat.
+
 ### Files with PII
 Files containing personal info (name, email) use a template pattern:
 1. `.gitconfig.template` - committed, contains placeholders
@@ -279,7 +287,10 @@ source ~/.zshrc        # Load config manually
 
 ## Git Submodules
 
-Plugins are git submodules. To update:
+Plugins are git submodules, pinned to a commit: their code runs in every new
+shell. `./upgrade.sh` syncs to the pinned commits and only moves to the newest
+upstream code when asked (the question defaults to No). To move them by hand,
+then commit the new pins:
 ```bash
 git submodule update --remote --merge
 ```
@@ -301,6 +312,12 @@ To revert:
 ```bash
 ./etc/revert.sh ~/dotfiles_backup_YYYYMMDD_HHMMSS
 ```
+
+One layout, shared by `backup.sh`, the symlink script and `revert.sh`: a backup
+folder holds the person's own files under `HOME/<path relative to $HOME>`.
+Revert copies those back (removing any link on the way first, so nothing is
+written through a link into this repo), removes the remaining links into the
+repo, and never touches the repo itself.
 
 ## Common Tasks
 
@@ -332,7 +349,7 @@ fi
 
 ### Manage Multiple Git Identities
 
-If you have multiple GitHub accounts (personal, work, etc.), the bootstrap script can configure them all. On every `git clone`, you'll be prompted to select which identity to use.
+If you have multiple GitHub accounts (personal, work, etc.), the bootstrap script can configure them all. Cloning with `gclone` asks which identity to use; plain `git clone` does not ask and uses the global one.
 
 **During bootstrap:**
 - Answer "yes" to "Do you have multiple GitHub identities?"
@@ -346,7 +363,7 @@ gidentity-add    # Add a new identity
 
 **How it works:**
 - Identities stored in `~/.git-identities`
-- `git clone` automatically prompts for identity selection
+- `gclone` prompts for identity selection (plain `git clone` does not)
 - Selected identity is set in local repo config (not global)
 - Your global `.gitconfig` uses the first identity you configured
 
@@ -363,8 +380,9 @@ gidentity-add    # Add a new identity
 
 The config auto-detects its location, checking in order:
 1. `$DOTFILES` environment variable
-2. `~/dotfiles/dotfilesv2`
-3. `~/dotfilesv2`
+2. The folder `~/.zshrc` really lives in (it is a symlink into the repo)
+3. `~/dotfiles/dotfilesv2`
+4. `~/dotfilesv2`
 
 Set `DOTFILES` in `~/.zshrc.local` to override.
 
@@ -408,6 +426,16 @@ without any installer changes. Key points:
   needed, so we add none — manual sourcing would risk double-loading. The
   `Apple_Terminal`-gated OSC 7 hook in `terminal/start.sh` does not conflict.
 - Validate after edits: `ghostty +validate-config`.
+
+### Editor: Neovim
+One file, `home/.config/nvim/init.lua`, with Rex's settings beside it in
+`home/.config/rex/`. **Read [`docs/neovim-and-rex.md`](docs/neovim-and-rex.md)
+before changing either, `claude/follow-agent.sh` or `etc/claude_hooks.sh`**: it
+holds how the floating panes, the shared TypeScript server and the folder view
+that follows Claude Code fit together. Two rules worth having here:
+- `nvim-pack-lock.json` pins the add-ons and **must stay committed**.
+- Check after edits: `nvim --headless -c 'messages' -c 'qa'` prints any error
+  from loading the settings (the screens themselves still need trying by hand).
 
 ### Starship prompt settings
 Key settings in `home/.config/starship.toml`:
@@ -534,6 +562,6 @@ rm ~/.zshrc ~/.zshenv ~/.zlogin ~/.gitconfig
 rm -r ~/.config/starship.toml
 
 # Restore from backup
-cp ~/dotfiles_backup_YYYYMMDD_HHMMSS/.zshrc ~/.zshrc
+cp ~/dotfiles_backup_YYYYMMDD_HHMMSS/HOME/.zshrc ~/.zshrc
 # ... restore other files
 ```

@@ -1,5 +1,4 @@
 # Numerous always-ignore extensions
-*.diff
 *.err
 *.orig
 *.log
@@ -24,10 +23,8 @@
 /tmp
 
 # Project stuff
-yarn.lock
 .pnp.cjs
 .yarn
-package-lock.json
 /.nyc_output/
 .claude
 /.claude

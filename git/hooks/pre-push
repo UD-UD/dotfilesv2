@@ -6,27 +6,61 @@
 # To bypass once: git push --no-verify
 #
 
-# Skip if not interactive (CI, scripts, etc.)
-if [[ ! -t 0 ]]; then
-  exit 0
+# Git feeds the ref list on stdin. Keep it, byte for byte, for the repo's own
+# hook (the trailing "x" stops $() from eating the last newline).
+refs="$(cat; echo x)"
+refs="${refs%x}"
+
+# lazygit runs the push in a terminal of its own and keeps the keys for itself:
+# the question would show there and wait for an answer that cannot be typed.
+inside_lazygit() {
+  local parent=$PPID
+  while [[ "${parent:-0}" -gt 1 ]]; do
+    # shellcheck disable=SC2046
+    set -- $(ps -o ppid=,comm= -p "$parent" 2>/dev/null)
+    [[ "${2##*/}" == lazygit ]] && return 0
+    parent=$1
+  done
+  return 1
+}
+
+# Ask only when someone is there to answer (not CI, scripts, etc.). stdin is the
+# ref list, so the answer has to come from the terminal itself.
+someone_there() {
+  [[ -t 1 || -t 2 ]] && { : < /dev/tty; } 2>/dev/null
+}
+
+if someone_there && inside_lazygit; then
+  echo "Pre-push reminder: check for secrets and personal information (not asked inside lazygit)." >&2
+elif someone_there; then
+  # Colors
+  YELLOW='\033[1;33m'
+  NC='\033[0m'
+
+  {
+    echo ""
+    echo -e "${YELLOW}!! Pre-push reminder !!${NC}"
+    echo ""
+    echo "  Have you checked that no secrets, API keys, or"
+    echo "  personal information are included in this push?"
+    echo ""
+    printf '  Continue with push? [y/N] '
+  } > /dev/tty
+
+  read -r response < /dev/tty
+  if [[ ! "$response" =~ ^[Yy]$ ]]; then
+    echo "" > /dev/tty
+    echo "  Push aborted." > /dev/tty
+    exit 1
+  fi
 fi
 
-# Colors
-YELLOW='\033[1;33m'
-NC='\033[0m'
-
-echo ""
-echo -e "${YELLOW}!! Pre-push reminder !!${NC}"
-echo ""
-echo "  Have you checked that no secrets, API keys, or"
-echo "  personal information are included in this push?"
-echo ""
-
-read -p "  Continue with push? [y/N] " response
-if [[ "$response" =~ ^[Yy]$ ]]; then
-  exit 0
-else
-  echo ""
-  echo "  Push aborted."
-  exit 1
+# A global core.hooksPath makes git ignore each repo's own hooks, so run that one
+# ourselves. The common dir, because linked worktrees keep no hooks of their own.
+repo_hook="$(git rev-parse --git-common-dir)/hooks/pre-push"
+if [[ -x "$repo_hook" && ! "$repo_hook" -ef "$0" ]]; then
+  printf '%s' "$refs" | "$repo_hook" "$@"
+  exit $?
 fi
+
+exit 0

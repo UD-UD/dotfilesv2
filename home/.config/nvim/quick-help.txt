@@ -1,0 +1,147 @@
+# Quick question: the rows of the searchable help pane (Cmd+/ in Rex, or `qq`
+# at the prompt). One row per line:   Area | Keys | What it does
+# Lines that start with # and blank lines are skipped. Shell aliases are not
+# listed here: the pane reads them from the shell each time it opens.
+
+# ── Rex: added in these dotfiles (.config/rex/init.lua) ─────────────────────
+Rex | Cmd+/ | This help
+Rex | Cmd+P | Find a file or folder, in a floating pane
+Rex | Cmd+Shift+G | Lazygit, in a floating pane
+
+# ── Rex: built in (from Rex's own list of default shortcuts) ────────────────
+Rex tabs | Cmd+T | New tab
+Rex tabs | Cmd+1 … Cmd+9 | Go to tab 1 … 9
+Rex tabs | Ctrl+Tab / Ctrl+Shift+Tab | Next / previous tab
+Rex tabs | Cmd+Alt+W | Close tab
+Rex tabs | Cmd+Shift+T | Undo close
+Rex panes | Cmd+D | Split pane right
+Rex panes | Cmd+Shift+D | Split pane down
+Rex panes | Cmd+Shift+Arrow | Split pane in that direction
+Rex panes | Cmd+Alt+Arrow | Move to the pane in that direction
+Rex panes | Cmd+] / Cmd+[ | Next / previous pane
+Rex panes | Cmd+Alt+Shift+Arrow | Move the pane in that direction
+Rex panes | Cmd+Shift+Enter | Zoom pane (fill the tab), and back
+Rex panes | Cmd+W | Close pane (then tab, then window)
+Rex floating | Cmd+Alt+Enter | Float the pane
+Rex floating | Cmd+Alt+M | Minimize floating window
+Rex floating | Cmd+Alt+Shift+Enter | Minimize all floating windows
+Rex sessions | Cmd+K | Change session
+Rex sessions | Cmd+N | New session
+Rex sessions | Cmd+Shift+N | New window
+Rex | Cmd+Shift+P | Command palette: every Rex action by name
+Rex | Cmd+F | Find in the pane's text
+Rex | Cmd+G | Find next
+Rex | Cmd+Shift+C | Copy mode: select text with the keyboard (v select, y copy, q leave)
+Rex | Cmd+Up / Cmd+Down | Jump to the previous / next prompt
+Rex | Cmd+Shift+P, "sidebar" | Show or hide the sidebar (its own key now opens this help)
+Rex | Cmd+= / Cmd+- / Cmd+0 | Bigger / smaller / normal text
+Rex | Cmd+, | Settings
+Rex | Ctrl+Cmd+F | Full screen
+
+# ── Neovim: folder view (the home screen) ───────────────────────────────────
+Neovim folders | j / k or arrows | Move down / up
+Neovim folders | Enter or l | Open the file (floating pane) or open/close the folder
+Neovim folders | h | Close the folder
+Neovim folders | Backspace | Go up to the parent folder
+Neovim folders | / | Search the folder view; Esc back to the list
+Neovim folders | Ctrl+P | Find a file or folder by name
+Neovim folders | a | Add a file (end the name with / for a folder)
+Neovim folders | r | Rename
+Neovim folders | d | Delete (asks first)
+Neovim folders | c | Copy
+Neovim folders | m | Move
+Neovim folders | y / p | Copy the file's path / paste copied files here
+Neovim folders | o | Open with the Mac's default app
+Neovim folders | H | Show or hide hidden files
+Neovim folders | I | Show or hide git-ignored files
+Neovim folders | Z | Close all folders
+Neovim folders | ]g / [g | Next / previous file with git changes
+Neovim folders | q | Quit Neovim
+
+# ── Neovim: a file (in its floating pane) ───────────────────────────────────
+Neovim file | Esc | Close the file (asks about unsaved changes)
+Neovim file | Space y | Copy a reference to this line or selection, for an agent
+Neovim file | Ctrl+P | Find another file or folder
+Neovim file | Space / | Search text in the whole project
+Neovim file | Space * | Search the project for the word under the cursor
+Neovim file | Space b | Files open in this Neovim
+Neovim file | Space r | Recent files
+Neovim file | Space m | Markdown file: switch between the formatted page and raw text
+Neovim file | Space o | Outline: every function, class and type in this file; type to filter, Enter jumps
+Neovim file | Space q | This help, inside Neovim
+Neovim file | Space ? | Every Neovim shortcut, searchable
+Neovim file | Space (and wait) | Menu of the Space shortcuts
+
+# ── Neovim: basics ──────────────────────────────────────────────────────────
+Neovim basics | i / a | Start typing before / after the cursor; Esc stops
+Neovim basics | :w | Save
+Neovim basics | u / Ctrl+R | Undo / redo
+Neovim basics | /word then n / N | Search in the file, next / previous match
+Neovim basics | gg / G | Top / bottom of the file
+Neovim basics | Ctrl+D / Ctrl+U | Half a page down / up
+Neovim basics | 42G or :42 | Go to line 42
+Neovim basics | v / V | Select characters / whole lines
+Neovim basics | y / d / p | Copy / cut / paste the selection (yy, dd for a line)
+Neovim basics | o / O | New line below / above, and start typing
+Neovim basics | ciw | Replace the word under the cursor
+Neovim basics | . | Repeat the last change
+
+# ── Neovim: git ─────────────────────────────────────────────────────────────
+Neovim git | Space gs | Changed files
+Neovim git | Space gd | Review all uncommitted changes, side by side
+Neovim git | Space gm | Review everything that differs from main
+Neovim git | Space gh | History of this file
+Neovim git | Space gl | Commit log
+Neovim git | Space gq | Close the review
+Neovim git | ]h / [h | Next / previous change in this file
+Neovim git | Space hp | Show this change in place
+Neovim git | Space hr | Undo this change
+Neovim git | Space hs | Stage this change
+Neovim git | Space hb | Who last changed this line
+
+# ── Neovim: Claude ──────────────────────────────────────────────────────────
+Neovim Claude | Space ac | Open a Claude pane beside the editor
+Neovim Claude | Space af | Jump to the Claude pane
+Neovim Claude | Space as | Send the selection to Claude
+Neovim Claude | Space ab | Give Claude this file
+Neovim Claude | Space aa / Space ad | Accept / reject Claude's proposed change
+
+# ── Neovim: code help (TypeScript, JavaScript) ──────────────────────────────
+Neovim code | gd | Go to the definition
+Neovim code | K | Show the docs for what is under the cursor
+Neovim code | grr | Find every use
+Neovim code | grn | Rename everywhere
+Neovim code | gra | Fixes and actions offered here
+Neovim code | Ctrl+O / Ctrl+I | Go back / forward after a jump
+
+# ── Lazygit ─────────────────────────────────────────────────────────────────
+Lazygit | 1 … 5 | Jump to a panel: status, files, branches, commits, stash
+Lazygit | Tab / arrows | Next panel / move within it
+Lazygit | Space | Files: stage or unstage. Branches: switch to it
+Lazygit | a | Stage or unstage everything
+Lazygit | c | Commit
+Lazygit | A | Amend the last commit
+Lazygit | P / p | Push / pull
+Lazygit | f | Fetch
+Lazygit | e | Edit the file in Neovim, beside lazygit
+Lazygit | Enter | Look inside: a file's changes, a commit's files
+Lazygit | d | Discard changes (asks first)
+Lazygit | s | Stash everything
+Lazygit | n | New branch
+Lazygit | z | Undo the last git action
+Lazygit | / | Filter the current list
+Lazygit | ? | Every key for the current panel
+Lazygit | Esc | Back / cancel; with nothing to go back from, closes lazygit
+Lazygit | q | Quit
+
+# ── Shell: commands that are not aliases ────────────────────────────────────
+Shell | qq | This help
+Shell | pair | Claude Code here, the folder view in a pane on the right (Rex); it follows Claude into a worktree
+Shell | h | The long terminal help (h git, h fzf, h theme)
+Shell | aa | Add a new alias
+Shell | aev | Add an environment variable
+Shell | z <part of a folder name> | Jump to a folder you have been in (zoxide)
+Shell | Ctrl+R | Search command history
+Shell | Ctrl+T | Find a file and paste its path
+Shell | gtheme <name> | Change the terminal theme
+Shell | gclone <url> | Clone, choosing which git identity to use

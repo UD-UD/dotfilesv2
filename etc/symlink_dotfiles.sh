@@ -5,23 +5,26 @@
 
 set -e
 
-# Auto-detect dotfiles location
-if [[ -d "$HOME/dotfiles/dotfilesv2" ]]; then
-  dotfiles="$HOME/dotfiles/dotfilesv2"
-elif [[ -d "$HOME/dotfilesv2" ]]; then
-  dotfiles="$HOME/dotfilesv2"
-else
-  # Fallback: use script's parent directory
-  script_dir="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-  dotfiles="$(dirname "$script_dir")"
+# Link the clone this script belongs to, so a second clone never links the first.
+# The fixed locations are only for a copy of the script run from somewhere else.
+dotfiles="$(dirname "$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)")"
+if [[ ! -d "$dotfiles/home" ]]; then
+  if [[ -d "$HOME/dotfiles/dotfilesv2" ]]; then
+    dotfiles="$HOME/dotfiles/dotfilesv2"
+  elif [[ -d "$HOME/dotfilesv2" ]]; then
+    dotfiles="$HOME/dotfilesv2"
+  fi
 fi
+
+# Where replaced files go; created only if something real is actually replaced.
+BACKUP_DIR="${BACKUP_DIR:-$HOME/dotfiles_backup_$(date +%Y%m%d_%H%M%S)}"
 
 echo ""
 if [[ -d "$dotfiles/home" ]]; then
   echo "Symlinking dotfiles from $dotfiles"
 else
   echo "Error: Cannot find dotfiles directory"
-  echo "Checked: ~/dotfiles/dotfilesv2, ~/dotfilesv2, and script directory"
+  echo "Checked: script directory, ~/dotfiles/dotfilesv2 and ~/dotfilesv2"
   exit 1
 fi
 
@@ -29,16 +32,43 @@ link() {
   local from="$1"
   local to="$2"
 
-  # Warn if overwriting a real file (not a symlink)
-  if [[ -f "$to" ]] && [[ ! -L "$to" ]]; then
+  # Already the repo's own copy: linked here, or reached through a linked
+  # parent folder. Left alone, so running this again changes nothing.
+  if [[ -e "$to" ]] && [[ "$to" -ef "$from" ]]; then
+    echo "  Already linked: $to"
+    return
+  fi
+
+  # Something of the person's own is in the way: a real file or directory, or
+  # a link they made to somewhere else (their own config, another dotfiles
+  # repo). It is asked about and moved aside, never removed. Only a link that
+  # points nowhere, or into this repo, is replaced without asking.
+  local old_target=""
+  [[ -L "$to" ]] && old_target="$(readlink "$to")"
+  if [[ -e "$to" ]] && [[ "$old_target" != "$dotfiles"/* ]]; then
+    local kind="real file"
+    [[ -d "$to" ]] && kind="real directory"
+    [[ -n "$old_target" ]] && kind="link to $old_target"
+    local saved="$BACKUP_DIR/HOME/${to#"$HOME"/}"
+
     echo ""
-    echo "  Warning: '$to' exists and is not a symlink."
-    echo "  This is a real file that will be overwritten!"
-    read -p "  Replace with symlink? [y/N] " confirm
+    echo "  Warning: '$to' exists and is not a link into these dotfiles."
+    echo "  This is a $kind; it will be moved to: $saved"
+    read -p "  Replace with symlink? [y/N] " confirm || confirm=n # no answer is a no
     if [[ ! "$confirm" =~ ^[Yy]$ ]]; then
       echo "  Skipping: $to"
       return
     fi
+    if [[ -e "$saved" ]] || [[ -L "$saved" ]]; then
+      echo "  Skipping: $to (a saved copy is already at $saved)"
+      return
+    fi
+
+    mkdir -p "$(dirname "$saved")"
+    # Lets revert.sh know which clone the links point into
+    echo "$dotfiles" > "$BACKUP_DIR/.dotfiles_path"
+    mv "$to" "$saved"
+    echo "  Saved: $to -> $saved"
   fi
 
   echo "  Linking: $to -> $from"
@@ -46,7 +76,7 @@ link() {
   # Create parent directory if needed
   mkdir -p "$(dirname "$to")"
 
-  # Remove existing file/link
+  # Remove an old link
   rm -f "$to"
 
   # Create symlink
@@ -97,6 +127,7 @@ echo "=== Linking Claude Code files ==="
 # Link individual Claude Code files (the ~/.claude dir itself stays untracked —
 # it holds machine-specific state; only portable files are symlinked in).
 link "$dotfiles/claude/statusline-command.sh" "$HOME/.claude/statusline-command.sh"
+link "$dotfiles/claude/follow-agent.sh" "$HOME/.claude/follow-agent.sh"
 
 echo ""
 echo "=== Linking VS Code settings ==="

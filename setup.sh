@@ -1,7 +1,7 @@
 #!/bin/bash
 #
 # Remote Installer for dotfilesv2
-# Usage: curl -fsSL https://raw.githubusercontent.com/UD-UD/dotfilesv2/main/setup.sh | bash
+# Usage: curl -fsSL https://raw.githubusercontent.com/UD-UD/dotfilesv2/master/setup.sh | bash
 #
 
 set -e
@@ -13,6 +13,23 @@ YELLOW='\033[1;33m'
 BLUE='\033[0;34m'
 CYAN='\033[0;36m'
 NC='\033[0m'
+
+# Under `curl … | bash` stdin is this script itself, so any prompt would take the
+# script's own lines as answers. Everything that asks a question runs through here.
+with_terminal() {
+  if [[ -t 0 ]]; then
+    "$@"
+  elif { : </dev/tty; } 2>/dev/null; then
+    "$@" </dev/tty
+  else
+    echo -e "${RED}✗ No terminal to ask questions on${NC}"
+    echo ""
+    echo "  Clone the repository (if it is not there yet) and run the setup yourself:"
+    echo "    git clone https://github.com/UD-UD/dotfilesv2.git $DOTFILES_DIR"
+    echo "    cd $DOTFILES_DIR && ./bootstrap.sh"
+    exit 1
+  fi
+}
 
 echo ""
 echo -e "${BLUE}╔══════════════════════════════════════════════════════════════╗${NC}"
@@ -47,7 +64,7 @@ echo -e "${CYAN}Installation directory:${NC} $DOTFILES_DIR"
 if [[ -d "$DOTFILES_DIR" ]]; then
   echo -e "${YELLOW}!${NC} Directory already exists"
   echo ""
-  read -p "  Remove and reinstall? [y/N] " response
+  with_terminal read -p "  Remove and reinstall? [y/N] " response
   if [[ "$response" =~ ^[Yy]$ ]]; then
     # Sanity check - ensure it's a reasonable path
     if [[ -z "$DOTFILES_DIR" ]] || [[ "$DOTFILES_DIR" == "/" ]] || [[ "$DOTFILES_DIR" == "$HOME" ]]; then
@@ -62,7 +79,7 @@ if [[ -d "$DOTFILES_DIR" ]]; then
     echo -e "    ${YELLOW}cd $DOTFILES_DIR && git pull${NC}"
     echo ""
     echo "  Or set a different location:"
-    echo -e "    ${YELLOW}DOTFILES_DIR=~/my-dotfiles curl -fsSL ... | bash${NC}"
+    echo -e "    ${YELLOW}curl -fsSL ... | DOTFILES_DIR=~/my-dotfiles bash${NC}"
     exit 0
   fi
 fi
@@ -70,7 +87,7 @@ fi
 # ─── Clone Repository ──────────────────────────────────────────────────────
 echo ""
 echo -e "${CYAN}Cloning repository...${NC}"
-git clone https://github.com/UD-UD/dotfilesv2.git "$DOTFILES_DIR"
+git clone --branch master https://github.com/UD-UD/dotfilesv2.git "$DOTFILES_DIR"
 echo -e "${GREEN}✓${NC} Repository cloned"
 
 # ─── Run Bootstrap ─────────────────────────────────────────────────────────
@@ -79,7 +96,7 @@ echo -e "${CYAN}Running bootstrap...${NC}"
 echo ""
 
 cd "$DOTFILES_DIR"
-./bootstrap.sh
+with_terminal ./bootstrap.sh
 
 echo ""
 echo -e "${GREEN}Installation complete!${NC}"

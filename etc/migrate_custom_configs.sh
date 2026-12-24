@@ -94,7 +94,11 @@ cat > "$MIGRATION_FILE" << 'HEADER'
 
 HEADER
 
-chmod 644 "$MIGRATION_FILE"
+# Old rc files hold API keys, and they get copied into this file
+chmod 600 "$MIGRATION_FILE"
+
+# Lines that look like secrets go into the file, never onto the screen
+SECRET_PATTERN="export.*(API_KEY|TOKEN|SECRET|PASSWORD|ANTHROPIC|OPENAI|GITHUB_TOKEN)"
 
 # ─── Track what we found ────────────────────────────────────────────────────
 found_aliases=false
@@ -121,7 +125,8 @@ print_step "Scanning for custom aliases..."
 for file in "${FILES_TO_SCAN[@]}"; do
   if [[ -f "$file" ]] && [[ ! -L "$file" ]]; then
     # Extract alias definitions (skip global aliases with -g)
-    if grep -E "^[[:space:]]*alias [^-]" "$file" 2>/dev/null; then
+    if grep -qE "^[[:space:]]*alias [^-]" "$file" 2>/dev/null; then
+      grep -E "^[[:space:]]*alias [^-]" "$file" | grep -vE "$SECRET_PATTERN" || true
       found_aliases=true
       {
         echo "# From: $file"
@@ -153,7 +158,8 @@ print_step "Scanning for custom functions..."
 for file in "${FILES_TO_SCAN[@]}"; do
   if [[ -f "$file" ]] && [[ ! -L "$file" ]]; then
     # Extract function definitions (basic pattern matching)
-    if grep -E "^[[:space:]]*(function [a-zA-Z_][a-zA-Z0-9_]*|[a-zA-Z_][a-zA-Z0-9_]*\(\))" "$file" 2>/dev/null; then
+    if grep -qE "^[[:space:]]*(function [a-zA-Z_][a-zA-Z0-9_]*|[a-zA-Z_][a-zA-Z0-9_]*\(\))" "$file" 2>/dev/null; then
+      grep -E "^[[:space:]]*(function [a-zA-Z_][a-zA-Z0-9_]*|[a-zA-Z_][a-zA-Z0-9_]*\(\))" "$file" | grep -vE "$SECRET_PATTERN" || true
       found_functions=true
       {
         echo "# From: $file"
@@ -233,11 +239,12 @@ print_step "Scanning for API keys and secrets..."
 # Look for common API key patterns
 for file in "${FILES_TO_SCAN[@]}"; do
   if [[ -f "$file" ]] && [[ ! -L "$file" ]]; then
-    if grep -E "export.*(API_KEY|TOKEN|SECRET|PASSWORD|ANTHROPIC|OPENAI|GITHUB_TOKEN)" "$file" 2>/dev/null; then
+    if grep -qE "$SECRET_PATTERN" "$file" 2>/dev/null; then
+      echo "  $file: $(grep -cE "$SECRET_PATTERN" "$file") secret-looking line(s), not shown here"
       found_secrets=true
       {
         echo "# From: $file"
-        grep -E "export.*(API_KEY|TOKEN|SECRET|PASSWORD|ANTHROPIC|OPENAI|GITHUB_TOKEN)" "$file" | sed 's/^/# /'
+        grep -E "$SECRET_PATTERN" "$file" | sed 's/^/# /'
         echo ""
       } >> "$MIGRATION_FILE"
     fi
@@ -269,7 +276,8 @@ print_step "Scanning for custom PATH additions..."
 
 for file in "${FILES_TO_SCAN[@]}"; do
   if [[ -f "$file" ]] && [[ ! -L "$file" ]]; then
-    if grep -E "PATH=|export PATH" "$file" 2>/dev/null; then
+    if grep -qE "PATH=|export PATH" "$file" 2>/dev/null; then
+      grep -E "PATH=|export PATH" "$file" | grep -vE "$SECRET_PATTERN" || true
       found_path_additions=true
       {
         echo "# From: $file"

@@ -132,13 +132,6 @@ function freload {
   done
 }
 
-# Start a local HTTP server in the current directory (default port 8191)
-function quick-serve {
-  local port="${1:-8191}"
-  python3 -m http.server "$port"
-}
-alias qs='quick-serve'
-
 # ─── Help / Quick Reference ─────────────────────────────────────────────────
 function h() {
   local CYAN='\033[0;36m'
@@ -214,14 +207,14 @@ ${CYAN}━━━ GIT IDENTITY MANAGEMENT (Multi-Account Support) ━━━━━
 
   ${GREEN}For multiple GitHub accounts (personal, work, client, etc.)${NC}
 
-  ${YELLOW}git clone${NC} ${MAGENTA}<url>${NC}  Prompts for identity selection on every clone
+  ${YELLOW}gclone ${MAGENTA}<url>${NC}    Clone, choosing which identity to use
   ${YELLOW}gidentities${NC}     List all configured identities
   ${YELLOW}gidentity-add${NC}   Add a new identity (alias, name, email)
 
   ${GREEN}How it works:${NC}
     • Configure during bootstrap or use ${YELLOW}gidentity-add${NC}
     • Identities stored in ${MAGENTA}~/.git-identities${NC}
-    • Each clone prompts: "Which identity?" (personal, work, etc.)
+    • ${YELLOW}gclone${NC} prompts: "Which identity?" (plain git clone does not)
     • Selected identity set in ${GREEN}local${NC} repo config (not global)
     • Example: Clone work repo → select "work" → commits use work email
 
@@ -235,7 +228,6 @@ ${CYAN}━━━ USEFUL COMMANDS ━━━━━━━━━━━━━━━�
   ${YELLOW}cat ${MAGENTA}<file>${NC}      View file with syntax highlighting (bat)
   ${YELLOW}grep ${MAGENTA}<pat>${NC}      Search with colors (or use 'rg' for ripgrep)
   ${YELLOW}fd ${MAGENTA}<pattern>${NC}    Fast find files
-  ${YELLOW}qs ${MAGENTA}[port]${NC}       Quick HTTP server in current dir (default 8191)
   ${YELLOW}c${NC}               Clear screen
   ${YELLOW}h${NC}               Show this help
 
