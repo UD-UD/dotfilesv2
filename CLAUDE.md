@@ -17,6 +17,8 @@ dotfilesv2/
 │   ├── .gitignore          # Global gitignore (→ ~/.gitignore)
 │   ├── .hushlogin          # Suppress "Last login" message (→ ~/.hushlogin)
 │   └── .config/
+│       ├── nvim/           # Neovim settings (→ ~/.config/nvim)
+│       ├── rex/            # Rex terminal settings (→ ~/.config/rex)
 │       └── starship.toml   # Prompt config (→ ~/.config/starship.toml)
 ├── terminal/               # Shell modules (sourced by .zshrc.sh)
 │   ├── start.sh            # Core options, history, aliases, h() help
@@ -84,7 +86,7 @@ Interactive package installer:
 - Detects Apple Silicon vs Intel
 - Shows package status (installed/outdated/missing)
 - Asks for confirmation before each action
-- Packages: starship, zoxide, fzf, eza, bat, ripgrep, fd, git-delta, gh, fnm, neovim
+- Packages: starship, zoxide, fzf, eza, bat, ripgrep, fd, git-delta, gh, fnm, neovim, lazygit, tree-sitter-cli
 
 ## Migration & Custom Configuration Preservation
 
@@ -107,8 +109,8 @@ When installing these dotfiles on a machine with existing configurations, the bo
 - System-level tools (Homebrew) are auto-detected - no action needed
 
 **3. Bootstrap Continues**
-- Backs up existing dotfiles to `~/dotfiles_backup_YYYYMMDD_HHMMSS/`
-- Symlinks new dotfiles
+- Symlinks new dotfiles; a real file or folder already in the way is moved to
+  `~/dotfiles_backup_YYYYMMDD_HHMMSS/HOME/<same path>`, never deleted
 - Your custom configs in `~/.zshrc.local` take precedence
 
 ### Custom Homebrew Installations
@@ -279,7 +281,10 @@ source ~/.zshrc        # Load config manually
 
 ## Git Submodules
 
-Plugins are git submodules. To update:
+Plugins are git submodules, pinned to a commit: their code runs in every new
+shell. `./upgrade.sh` syncs to the pinned commits and only moves to the newest
+upstream code when asked (the question defaults to No). To move them by hand,
+then commit the new pins:
 ```bash
 git submodule update --remote --merge
 ```
@@ -301,6 +306,12 @@ To revert:
 ```bash
 ./etc/revert.sh ~/dotfiles_backup_YYYYMMDD_HHMMSS
 ```
+
+One layout, shared by `backup.sh`, the symlink script and `revert.sh`: a backup
+folder holds the person's own files under `HOME/<path relative to $HOME>`.
+Revert copies those back (removing any link on the way first, so nothing is
+written through a link into this repo), removes the remaining links into the
+repo, and never touches the repo itself.
 
 ## Common Tasks
 
@@ -332,7 +343,7 @@ fi
 
 ### Manage Multiple Git Identities
 
-If you have multiple GitHub accounts (personal, work, etc.), the bootstrap script can configure them all. On every `git clone`, you'll be prompted to select which identity to use.
+If you have multiple GitHub accounts (personal, work, etc.), the bootstrap script can configure them all. Cloning with `gclone` asks which identity to use; plain `git clone` does not ask and uses the global one.
 
 **During bootstrap:**
 - Answer "yes" to "Do you have multiple GitHub identities?"
@@ -346,7 +357,7 @@ gidentity-add    # Add a new identity
 
 **How it works:**
 - Identities stored in `~/.git-identities`
-- `git clone` automatically prompts for identity selection
+- `gclone` prompts for identity selection (plain `git clone` does not)
 - Selected identity is set in local repo config (not global)
 - Your global `.gitconfig` uses the first identity you configured
 
@@ -363,8 +374,9 @@ gidentity-add    # Add a new identity
 
 The config auto-detects its location, checking in order:
 1. `$DOTFILES` environment variable
-2. `~/dotfiles/dotfilesv2`
-3. `~/dotfilesv2`
+2. The folder `~/.zshrc` really lives in (it is a symlink into the repo)
+3. `~/dotfiles/dotfilesv2`
+4. `~/dotfilesv2`
 
 Set `DOTFILES` in `~/.zshrc.local` to override.
 
@@ -408,6 +420,56 @@ without any installer changes. Key points:
   needed, so we add none — manual sourcing would risk double-loading. The
   `Apple_Terminal`-gated OSC 7 hook in `terminal/start.sh` does not conflict.
 - Validate after edits: `ghostty +validate-config`.
+
+### Editor: Neovim
+Configured in one file, `home/.config/nvim/init.lua`; the whole `nvim/` folder is
+symlinked to `~/.config/nvim` like every other entry of `home/.config/`. It is a
+reading-and-hand-editing setup for working beside coding agents that run in
+their own terminal panes. Key points:
+- **Add-ons use Neovim's built-in installer** (`vim.pack`, Neovim 0.12+), not a
+  plugin manager. `nvim-pack-lock.json` beside `init.lua` pins each one to an
+  exact revision and **must stay committed** — a new machine installs from it on
+  first start. Update with `:lua vim.pack.update()`, then commit the lockfile.
+- **Files reload when an agent rewrites them** — a watcher on the git project
+  root, in `init.lua`. Buffers with unsaved edits are never reloaded. Events under
+  `.git/` are ignored on purpose: git rewrites its index even for read-only
+  commands, so reacting to them loops with the review screen's own status check.
+- **Language parsers build themselves**: `init.lua` lists the languages; a
+  missing parser is built in the background on Neovim's first start, into
+  `~/.local/share/nvim/site/` (not in this repo). That needs `tree-sitter-cli`,
+  which `install/install.sh` installs.
+- **Needs outside the repo**: `ripgrep` and `fd` (search), a Nerd Font
+  fallback for icons, and for TypeScript help
+  `npm i -g typescript-language-server typescript` (skipped quietly if missing).
+- **The background is the terminal's own**, so the editor follows the terminal
+  theme; no colour scheme add-on is installed.
+- Check after edits: `nvim --headless -c 'messages' -c 'qa'` prints any error from
+  loading the settings. It quits before the start-up screens run, so the folder
+  view, the search pane and the help pane still need trying by hand. It also
+  installs any add-on newly listed in `init.lua` — unpinned, at its newest
+  revision; the lockfile only pins what it already lists.
+- **Works without its helpers**: no Rex → files float in a window inside Neovim;
+  no `fd` → the search lists files only; no `rg` → text search says so; no
+  `tree-sitter` → no parsers are built; add-ons cannot be fetched → plain Neovim
+  with the basic options, and the lockfile is put back as it was.
+- **Rex side** (`home/.config/rex/`): `init.lua` holds the three floating-pane
+  actions (Cmd+P search, Cmd+/ help, Cmd+Shift+G lazygit) and `lazygit.yml` the
+  edit key used there. `quick-help.txt` beside Neovim's `init.lua` is a
+  hand-kept list of the key bindings: change a binding, change its row. `qq` in
+  `home/.zshrc.sh` opens the same list.
+- **Floating panes are whole Neovims.** Each reports the file it opens to the
+  Neovim it was opened from over a socket in Neovim's state folder (only the
+  owner can reach it), so the folder view follows.
+- **One TypeScript server for all panes.** The server reads the whole project
+  (about 3 GB in a large one), so a pane never starts its own. The Neovim the
+  panes were opened from owns the only one, and starts it when a pane first
+  opens a TypeScript or JavaScript file. A pane has a stand-in LSP client
+  (`shared_help`) that passes hover, definition, references, highlight and
+  outline requests over the same socket, and receives the error marks. Limits,
+  by design: answers describe the file as last saved; no completion in a pane;
+  a pane with no Neovim behind it (lazygit's editor, a search opened from a
+  shell pane) has no code help. Outside Rex there are no panes, and the one
+  Neovim runs the server itself as usual.
 
 ### Starship prompt settings
 Key settings in `home/.config/starship.toml`:
@@ -514,6 +576,6 @@ rm ~/.zshrc ~/.zshenv ~/.zlogin ~/.gitconfig
 rm -r ~/.config/starship.toml
 
 # Restore from backup
-cp ~/dotfiles_backup_YYYYMMDD_HHMMSS/.zshrc ~/.zshrc
+cp ~/dotfiles_backup_YYYYMMDD_HHMMSS/HOME/.zshrc ~/.zshrc
 # ... restore other files
 ```
