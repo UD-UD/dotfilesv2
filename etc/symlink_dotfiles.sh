@@ -5,23 +5,26 @@
 
 set -e
 
-# Auto-detect dotfiles location
-if [[ -d "$HOME/dotfiles/dotfilesv2" ]]; then
-  dotfiles="$HOME/dotfiles/dotfilesv2"
-elif [[ -d "$HOME/dotfilesv2" ]]; then
-  dotfiles="$HOME/dotfilesv2"
-else
-  # Fallback: use script's parent directory
-  script_dir="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-  dotfiles="$(dirname "$script_dir")"
+# Link the clone this script belongs to, so a second clone never links the first.
+# The fixed locations are only for a copy of the script run from somewhere else.
+dotfiles="$(dirname "$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)")"
+if [[ ! -d "$dotfiles/home" ]]; then
+  if [[ -d "$HOME/dotfiles/dotfilesv2" ]]; then
+    dotfiles="$HOME/dotfiles/dotfilesv2"
+  elif [[ -d "$HOME/dotfilesv2" ]]; then
+    dotfiles="$HOME/dotfilesv2"
+  fi
 fi
+
+# Where replaced files go; created only if something real is actually replaced.
+BACKUP_DIR="${BACKUP_DIR:-$HOME/dotfiles_backup_$(date +%Y%m%d_%H%M%S)}"
 
 echo ""
 if [[ -d "$dotfiles/home" ]]; then
   echo "Symlinking dotfiles from $dotfiles"
 else
   echo "Error: Cannot find dotfiles directory"
-  echo "Checked: ~/dotfiles/dotfilesv2, ~/dotfilesv2, and script directory"
+  echo "Checked: script directory, ~/dotfiles/dotfilesv2 and ~/dotfilesv2"
   exit 1
 fi
 
@@ -29,16 +32,36 @@ link() {
   local from="$1"
   local to="$2"
 
-  # Warn if overwriting a real file (not a symlink)
-  if [[ -f "$to" ]] && [[ ! -L "$to" ]]; then
+  # A real file or directory is moved aside, never removed
+  if [[ -e "$to" ]] && [[ ! -L "$to" ]]; then
+    # Reached through a linked parent folder, this is the repo's own copy
+    if [[ "$to" -ef "$from" ]]; then
+      echo "  Already linked: $to"
+      return
+    fi
+
+    local kind="file"
+    [[ -d "$to" ]] && kind="directory"
+    local saved="$BACKUP_DIR/HOME/${to#"$HOME"/}"
+
     echo ""
     echo "  Warning: '$to' exists and is not a symlink."
-    echo "  This is a real file that will be overwritten!"
+    echo "  This is a real $kind that will be moved to: $saved"
     read -p "  Replace with symlink? [y/N] " confirm
     if [[ ! "$confirm" =~ ^[Yy]$ ]]; then
       echo "  Skipping: $to"
       return
     fi
+    if [[ -e "$saved" ]] || [[ -L "$saved" ]]; then
+      echo "  Skipping: $to (a saved copy is already at $saved)"
+      return
+    fi
+
+    mkdir -p "$(dirname "$saved")"
+    # Lets revert.sh know which clone the links point into
+    echo "$dotfiles" > "$BACKUP_DIR/.dotfiles_path"
+    mv "$to" "$saved"
+    echo "  Saved: $to -> $saved"
   fi
 
   echo "  Linking: $to -> $from"
@@ -46,7 +69,7 @@ link() {
   # Create parent directory if needed
   mkdir -p "$(dirname "$to")"
 
-  # Remove existing file/link
+  # Remove an old link
   rm -f "$to"
 
   # Create symlink

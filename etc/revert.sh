@@ -1,5 +1,6 @@
 #!/bin/bash
-# Reverts dotfiles to a previous backup
+# Reverts the home folder to a previous backup. The repo itself is never
+# touched: git is its history.
 
 set -e
 
@@ -20,12 +21,22 @@ if [[ ! -d "$BACKUP_DIR" ]]; then
   exit 1
 fi
 
+# Without this, a wrong folder would still remove every link below
+if [[ ! -d "$BACKUP_DIR/HOME" ]]; then
+  echo "Error: No HOME/ folder in $BACKUP_DIR - nothing to revert"
+  exit 1
+fi
+BACKUP_DIR="$(cd "$BACKUP_DIR" && pwd)"
+
 # Get the original dotfiles path
 if [[ -f "$BACKUP_DIR/.dotfiles_path" ]]; then
   DOTFILES_DIR="$(cat "$BACKUP_DIR/.dotfiles_path")"
 else
-  DOTFILES_DIR="$HOME/dotfiles/dotfilesv2"
+  DOTFILES_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 fi
+DOTFILES_DIR="${DOTFILES_DIR%/}"
+# The same folder with every link resolved, to recognise it by either spelling
+DOTFILES_REAL="$(cd "$DOTFILES_DIR" 2>/dev/null && pwd -P || echo "$DOTFILES_DIR")"
 
 echo "Reverting from: $BACKUP_DIR"
 echo "To dotfiles at: $DOTFILES_DIR"
@@ -36,49 +47,83 @@ if [[ "$confirm" != "y" && "$confirm" != "Y" ]]; then
   exit 0
 fi
 
-echo ""
-echo "Restoring dotfiles repo..."
+restored=0
+unlinked=0
 
-# Restore dotfiles repo files
-if [[ -d "$BACKUP_DIR/home" ]]; then
-  rm -rf "$DOTFILES_DIR/home"
-  cp -r "$BACKUP_DIR/home" "$DOTFILES_DIR/"
-fi
+# Remove every link on the way from $HOME down to $HOME/$1, so that a copy can
+# never write through one into the repo.
+unlink_path() {
+  local rest="$1"
+  local current="$HOME"
+  while [[ -n "$rest" ]]; do
+    current="$current/${rest%%/*}"
+    if [[ "$rest" == */* ]]; then
+      rest="${rest#*/}"
+    else
+      rest=""
+    fi
+    if [[ -L "$current" ]]; then
+      echo "  Removing link: $current -> $(readlink "$current")"
+      rm "$current"
+      unlinked=$((unlinked + 1))
+    fi
+  done
+}
 
-if [[ -d "$BACKUP_DIR/terminal" ]]; then
-  rm -rf "$DOTFILES_DIR/terminal"
-  cp -r "$BACKUP_DIR/terminal" "$DOTFILES_DIR/"
-fi
-
-if [[ -d "$BACKUP_DIR/install" ]]; then
-  rm -rf "$DOTFILES_DIR/install"
-  cp -r "$BACKUP_DIR/install" "$DOTFILES_DIR/"
-fi
-
-if [[ -d "$BACKUP_DIR/etc" ]]; then
-  # Don't overwrite backup/revert scripts
-  cp "$BACKUP_DIR/etc/"*.sh "$DOTFILES_DIR/etc/" 2>/dev/null || true
-fi
-
-if [[ -f "$BACKUP_DIR/bootstrap.sh" ]]; then
-  cp "$BACKUP_DIR/bootstrap.sh" "$DOTFILES_DIR/"
-fi
-
-echo "Restoring home directory dotfiles..."
-
-# Restore home directory files
-[[ -f "$BACKUP_DIR/home_zshrc" ]] && cp "$BACKUP_DIR/home_zshrc" "$HOME/.zshrc"
-[[ -f "$BACKUP_DIR/home_zshenv" ]] && cp "$BACKUP_DIR/home_zshenv" "$HOME/.zshenv"
-[[ -f "$BACKUP_DIR/home_zlogin" ]] && cp "$BACKUP_DIR/home_zlogin" "$HOME/.zlogin"
-[[ -f "$BACKUP_DIR/home_zprofile" ]] && cp "$BACKUP_DIR/home_zprofile" "$HOME/.zprofile"
-
-# Remove new files that didn't exist before
-if [[ ! -f "$BACKUP_DIR/config/starship.toml" ]]; then
-  echo "Removing starship.toml (didn't exist before)..."
-  rm -f "$HOME/.config/starship.toml"
-fi
+# True when the folder that would receive $1 is inside the repo
+inside_repo() {
+  local dir
+  dir="$(dirname "$1")"
+  while [[ ! -d "$dir" ]]; do dir="$(dirname "$dir")"; done
+  dir="$(cd "$dir" && pwd -P)"
+  [[ "$dir/" == "$DOTFILES_REAL/"* ]]
+}
 
 echo ""
-echo "Revert complete!"
+echo "Restoring home directory files..."
+
+while IFS= read -r -d '' saved; do
+  path="${saved#"$BACKUP_DIR"/HOME/}"
+  target="$HOME/$path"
+
+  unlink_path "$path"
+
+  if inside_repo "$target"; then
+    echo "  Skipping (inside the dotfiles repo): $target"
+  elif [[ -d "$saved" ]] && [[ ! -L "$saved" ]]; then
+    if [[ ! -e "$target" ]]; then
+      mkdir -p "$target"
+      restored=$((restored + 1))
+    fi
+  elif [[ -d "$target" ]]; then
+    echo "  Skipping (a directory is in the way): $target"
+  else
+    mkdir -p "$(dirname "$target")"
+    cp -RPp "$saved" "$target"
+    echo "  Restored: $target"
+    restored=$((restored + 1))
+  fi
+done < <(find "$BACKUP_DIR/HOME" -mindepth 1 -print0)
+
+# Links the backup had nothing for: these did not exist before. The folders are
+# the ones symlink_dotfiles.sh links into.
+for dir in "$HOME" "$HOME/.config" "$HOME/.claude" "$HOME/Library/Application Support/Code/User"; do
+  for entry in "$dir"/.* "$dir"/*; do
+    [[ -L "$entry" ]] || continue
+    points_to="$(readlink "$entry")"
+    if [[ "$points_to" == "$DOTFILES_DIR/"* ]] || [[ "$points_to" == "$DOTFILES_REAL/"* ]]; then
+      echo "  Removing link: $entry -> $points_to"
+      rm "$entry"
+      unlinked=$((unlinked + 1))
+    fi
+  done
+done
+
+echo ""
+if [[ $restored -eq 0 && $unlinked -eq 0 ]]; then
+  echo "Nothing to revert: no files in the backup and no links into the repo."
+  exit 0
+fi
+echo "Revert complete! Restored: $restored, links removed: $unlinked"
 echo ""
 echo "Restart your terminal or run: exec zsh"

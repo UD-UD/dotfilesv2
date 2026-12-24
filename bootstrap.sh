@@ -134,36 +134,12 @@ fi
 # ─── Backup ─────────────────────────────────────────────────────────────────
 print_header "Backup Existing Dotfiles"
 
-BACKUP_DIR="$HOME/dotfiles_backup_$(date +%Y%m%d_%H%M%S)"
+# The symlink step moves whatever it replaces in here, so there is one list of
+# what gets saved: the list of what gets linked.
+export BACKUP_DIR="$HOME/dotfiles_backup_$(date +%Y%m%d_%H%M%S)"
 
-# Check what exists
-existing_files=()
-for file in ~/.zshrc ~/.zshenv ~/.zlogin ~/.gitconfig ~/.config/starship.toml; do
-  if [[ -e "$file" ]] && [[ ! -L "$file" ]]; then
-    existing_files+=("$file")
-  fi
-done
-
-if [[ ${#existing_files[@]} -gt 0 ]]; then
-  echo "  Found existing files (not symlinks):"
-  for f in "${existing_files[@]}"; do
-    echo "    • $f"
-  done
-  echo ""
-
-  if confirm "Backup these files to $BACKUP_DIR?"; then
-    mkdir -p "$BACKUP_DIR"
-    for f in "${existing_files[@]}"; do
-      if [[ -e "$f" ]]; then
-        cp -r "$f" "$BACKUP_DIR/" 2>/dev/null || true
-        print_step "Backed up: $f"
-      fi
-    done
-    print_success "Backup created at: $BACKUP_DIR"
-  fi
-else
-  print_success "No existing dotfiles to backup"
-fi
+echo "  Any real file or folder that a symlink would replace is asked about first,"
+echo "  then moved to: $BACKUP_DIR"
 
 # ─── Clone Repository ───────────────────────────────────────────────────────
 if [[ "$CLONE_NEEDED" == true ]]; then
@@ -198,22 +174,23 @@ if confirm "Initialize git submodules?"; then
 
   # Verify submodule URLs match expected sources (security check)
   expected_urls=(
-    "https://github.com/zsh-users/zsh-syntax-highlighting"
+    "https://github.com/zsh-users/zsh-syntax-highlighting.git"
     "https://github.com/zsh-users/zsh-autosuggestions"
-    "https://github.com/zsh-users/zsh-completions"
+    "https://github.com/zsh-users/zsh-completions.git"
   )
 
   if [[ -f ".gitmodules" ]]; then
-    for expected_url in "${expected_urls[@]}"; do
-      if ! grep -q "$expected_url" .gitmodules; then
-        print_error "Security: Unexpected submodule URL detected in .gitmodules"
-        print_error "Expected URLs: ${expected_urls[*]}"
-        echo ""
-        echo "Current .gitmodules content:"
-        cat .gitmodules
-        exit 1
-      fi
-    done
+    # The whole list must match: a fourth submodule or a look-alike URL fails
+    actual_list="$(git config --file .gitmodules --get-regexp '\.url$' | cut -d' ' -f2- | LC_ALL=C sort)"
+    expected_list="$(printf '%s\n' "${expected_urls[@]}" | LC_ALL=C sort)"
+    if [[ "$actual_list" != "$expected_list" ]]; then
+      print_error "Security: Unexpected submodule URL detected in .gitmodules"
+      print_error "Expected URLs: ${expected_urls[*]}"
+      echo ""
+      echo "Current .gitmodules content:"
+      cat .gitmodules
+      exit 1
+    fi
     print_success "Submodule URLs verified"
   fi
 
@@ -231,7 +208,7 @@ IDENTITIES_FILE="$HOME/.git-identities"
 
 if [[ -f "$GITCONFIG_FILE" ]]; then
   print_success "Git config already exists at: $GITCONFIG_FILE"
-  if confirm "Reconfigure git user info?"; then
+  if confirm "Reconfigure git user info?" "n"; then
     CONFIGURE_GIT=true
   else
     CONFIGURE_GIT=false
@@ -296,7 +273,7 @@ EOF
     echo ""
 
     # Use first identity for global .gitconfig
-    IFS='|' read -r GIT_ALIAS GIT_NAME GIT_EMAIL <<< "${identities_list[1]}"
+    IFS='|' read -r GIT_ALIAS GIT_NAME GIT_EMAIL <<< "${identities_list[0]}"
     print_step "Using '$GIT_ALIAS' as default global identity"
 
     # Ask for GitHub username (same for all identities)
@@ -312,25 +289,32 @@ EOF
     echo ""
   fi
 
-  # Create .gitconfig from template with user info
-  if [[ -f "$GITCONFIG_TEMPLATE" ]]; then
-    print_step "Creating git config from template..."
+  # An existing config holds things added since (credential helpers and the
+  # like), so it is only ever edited in place. The template is for a new one.
+  GITCONFIG_NEW=false
+  if [[ ! -f "$GITCONFIG_FILE" ]]; then
+    if [[ -f "$GITCONFIG_TEMPLATE" ]]; then
+      print_step "Creating git config from template..."
+      cp "$GITCONFIG_TEMPLATE" "$GITCONFIG_FILE"
+      GITCONFIG_NEW=true
+    else
+      print_error "Template not found: $GITCONFIG_TEMPLATE"
+    fi
+  fi
 
-    # Escape forward slashes and backslashes in user input to prevent sed issues
-    GIT_NAME_ESCAPED="${GIT_NAME//\\/\\\\}"
-    GIT_NAME_ESCAPED="${GIT_NAME_ESCAPED//\//\\/}"
-    GIT_EMAIL_ESCAPED="${GIT_EMAIL//\\/\\\\}"
-    GIT_EMAIL_ESCAPED="${GIT_EMAIL_ESCAPED//\//\\/}"
-    GIT_USER_ESCAPED="${GIT_USER//\\/\\\\}"
-    GIT_USER_ESCAPED="${GIT_USER_ESCAPED//\//\\/}"
-
-    sed -e "s/Your Name/$GIT_NAME_ESCAPED/" \
-        -e "s/your.email@example.com/$GIT_EMAIL_ESCAPED/" \
-        -e "s/your-github-username/$GIT_USER_ESCAPED/" \
-        "$GITCONFIG_TEMPLATE" > "$GITCONFIG_FILE"
-    print_success "Git config created with your info"
-  else
-    print_error "Template not found: $GITCONFIG_TEMPLATE"
+  if [[ -f "$GITCONFIG_FILE" ]]; then
+    # git config, not text substitution, so any character in a name is safe.
+    # A new file takes every answer, to clear the template's placeholders;
+    # an existing one keeps its value where the answer was left empty.
+    set_git_value() {
+      if [[ -n "$2" || "$GITCONFIG_NEW" == true ]]; then
+        git config --file "$GITCONFIG_FILE" "$1" "$2"
+      fi
+    }
+    set_git_value user.name "$GIT_NAME"
+    set_git_value user.email "$GIT_EMAIL"
+    set_git_value github.user "$GIT_USER"
+    print_success "Git config saved with your info"
   fi
 fi
 
@@ -408,6 +392,9 @@ echo -e "    • ${YELLOW}Ctrl+R${NC}     - Fuzzy search command history"
 echo -e "    • ${YELLOW}gs${NC}         - Git status"
 echo -e "    • ${YELLOW}ll${NC}         - List files"
 echo ""
-echo -e "  ${CYAN}To revert changes:${NC}"
-echo -e "    ${YELLOW}$DOTFILES_DIR/etc/revert.sh $BACKUP_DIR${NC}"
-echo ""
+# The folder only exists if something was actually replaced
+if [[ -d "$BACKUP_DIR" ]]; then
+  echo -e "  ${CYAN}To revert changes:${NC}"
+  echo -e "    ${YELLOW}$DOTFILES_DIR/etc/revert.sh $BACKUP_DIR${NC}"
+  echo ""
+fi
