@@ -354,6 +354,13 @@ else
   echo -e "    ${YELLOW}$DOTFILES_DIR/install/install.sh${NC}"
 fi
 
+# ─── Claude Code ────────────────────────────────────────────────────────────
+# After the packages: the step needs jq. It asks before changing anything and
+# says so when Claude Code is not installed.
+print_header "Claude Code: Folder View Follows the Agent (Optional)"
+
+"$DOTFILES_DIR/etc/claude_hooks.sh" || print_warning "Skipped the Claude Code step"
+
 # ─── GPG Setup ──────────────────────────────────────────────────────────────
 print_header "GPG Configuration (Optional)"
 

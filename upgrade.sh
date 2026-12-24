@@ -64,6 +64,7 @@ echo "  This script will upgrade:"
 echo "    • Homebrew packages (starship, zoxide, fzf, etc.)"
 echo "    • Zsh plugins (syntax highlighting, autosuggestions)"
 echo "    • Dotfiles repository (git pull)"
+echo "    • Links for anything the repo has added, and the Claude Code hooks"
 echo ""
 echo "  Dotfiles location: $DOTFILES_DIR"
 echo ""
@@ -112,6 +113,21 @@ if [[ "$SKIP_REPO" != true ]]; then
       git stash pop
       STASHED=false
     fi
+  fi
+fi
+
+# ─── Link What the Repo Added ──────────────────────────────────────────────
+# A file or folder added to the repo since this machine was set up has no link
+# yet, so pulling it changes nothing here. Linking again is safe to repeat: a
+# link that is already right is simply made again, and a real file in the way
+# is asked about and moved aside, never deleted.
+print_header "Link New Dotfiles"
+
+if confirm "Link anything the repo has added since setup?"; then
+  if "$DOTFILES_DIR/etc/symlink_dotfiles.sh"; then
+    print_success "Links are up to date"
+  else
+    print_warning "Linking stopped early; run etc/symlink_dotfiles.sh to see why"
   fi
 fi
 
@@ -184,6 +200,7 @@ else
     "neovim"
     "lazygit"
     "tree-sitter-cli"
+    "jq"
     "fnm"
   )
 
@@ -256,6 +273,13 @@ else
     print_success "Cleanup complete"
   fi
 fi
+
+# ─── Claude Code ───────────────────────────────────────────────────────────
+# After Homebrew: the step needs jq. It asks before changing anything, and
+# says so when there is nothing to do.
+print_header "Claude Code: Folder View Follows the Agent"
+
+"$DOTFILES_DIR/etc/claude_hooks.sh" || print_warning "Skipped the Claude Code step"
 
 # ─── Pop Stashed Changes ───────────────────────────────────────────────────
 if [[ "$STASHED" == true ]]; then
