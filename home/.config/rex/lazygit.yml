@@ -1,0 +1,20 @@
+# Lazygit settings for the floating pane Rex opens (Cmd+Shift+G, see init.lua
+# beside this file). Rex passes this file in place of lazygit's own settings
+# file, so anything wanted from that one has to be repeated here.
+#
+# The edit key (e) opens the file in Neovim in a second pane of the same
+# floating layer, to the right of lazygit, which stays open. NVIM_FILE_PANE
+# tells Neovim it is showing one file in a pane: Esc closes it (asking first
+# when there are unsaved changes), and the pane goes with it.
+
+# Esc closes lazygit, as it closes every other floating pane, once there is
+# nothing left for it to go back from: inside a commit, a popup or a filter it
+# still means "back".
+quitOnTopLevelReturn: true
+
+os:
+  edit: 'rex split -b "$REX_BLOCK" -c "$PWD" --env NVIM_FILE_PANE=1 -- nvim -- {{filename}}'
+  editAtLine: 'rex split -b "$REX_BLOCK" -c "$PWD" --env NVIM_FILE_PANE=1 -- nvim +{{line}} -- {{filename}}'
+  # Lazygit keeps running beside the editor; it would step aside for an editor
+  # that takes over its own pane.
+  editInTerminal: false
