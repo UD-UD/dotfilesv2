@@ -136,6 +136,7 @@ Lazygit | q | Quit
 
 # ── Shell: commands that are not aliases ────────────────────────────────────
 Shell | qq | This help
+Shell | pair | Claude Code here, the folder view in a pane on the right (Rex); it follows Claude into a worktree
 Shell | h | The long terminal help (h git, h fzf, h theme)
 Shell | aa | Add a new alias
 Shell | aev | Add an environment variable

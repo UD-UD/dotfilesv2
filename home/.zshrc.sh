@@ -169,6 +169,20 @@ alias zshrc='${EDITOR:-nvim} ~/.zshrc'
 alias zshreload='exec zsh'
 alias zc='rm -f ~/.zcompdump*; exec zsh'  # Clear completion cache
 
+# Agent and files side by side: the Neovim folder view opens in a pane on the
+# right, and Claude Code starts here. Anything typed after `pair` goes to
+# claude (pair --resume). The folder view then follows the session into a
+# worktree (claude/follow-agent.sh). Panes are Rex's; elsewhere this is claude.
+function pair() {
+  if [[ -n "$REX_BLOCK" ]] && (( $+commands[rex] && $+commands[nvim] )); then
+    rex split -b "$REX_BLOCK" -c "$PWD" --ratio 20 --focus=false --label files -- nvim >/dev/null \
+      || echo "pair: could not open the folder view beside this pane."
+  else
+    echo "pair: the folder view beside Claude Code needs Rex and Neovim; starting Claude Code alone."
+  fi
+  claude "$@"
+}
+
 # Quick question: searchable list of keys and commands (Rex, Neovim, lazygit,
 # aliases). In Rex it opens in a floating pane, the same one Cmd+/ opens.
 function qq() {

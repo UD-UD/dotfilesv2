@@ -1051,6 +1051,54 @@ elseif vim.fn.executable('typescript-language-server') == 1 then
   vim.lsp.enable('ts_ls')
 end
 
+-- ── Following an agent into a worktree ─────────────────────────────────────
+--
+-- An agent that starts a piece of work moves into a git worktree, a second
+-- copy of the project in another folder. This Neovim moves there with it: the
+-- folder view follows the working folder by itself, and so does everything Rex
+-- opens from this pane, since Rex starts a search or lazygit in the folder of
+-- the program running in the pane.
+local function work_in(folder)
+  folder = vim.fs.normalize(folder)
+  if vim.fn.isdirectory(folder) == 0 or folder == vim.fs.normalize(vim.fn.getcwd()) then return end
+  vim.cmd.cd(vim.fn.fnameescape(folder))
+  -- The helper has read the project that was left, which is of no use here.
+  -- It goes, with the unseen copies of files it was reading for the panes; a
+  -- new one starts when a pane next opens a file.
+  for file in pairs(help_readers) do
+    local buf = vim.fn.bufnr(file)
+    if buf ~= -1 and vim.fn.bufwinid(buf) == -1 and not vim.bo[buf].modified then
+      pcall(vim.api.nvim_buf_delete, buf, { force = true })
+    end
+  end
+  help_readers = {}
+  for _, helper in ipairs(vim.lsp.get_clients({ name = 'ts_ls' })) do
+    if next(helper.attached_buffers) == nil then helper:stop() end
+  end
+  vim.notify('Now in ' .. vim.fn.fnamemodify(folder, ':~'))
+end
+
+-- Called from outside by claude/follow-agent.sh, a Claude Code hook, in every
+-- Neovim that is listening: `event` is what the hook was told, as JSON, and
+-- `agent_pane` the Rex pane the agent runs in. Only a Neovim in that same tab
+-- follows; one in another tab belongs to other work.
+function _G.AgentMoved(event, agent_pane)
+  if not rex_panes then return end
+  local read, moved = pcall(vim.json.decode, event)
+  local folder = read and type(moved) == 'table' and (moved.new_cwd or moved.cwd)
+  if type(folder) ~= 'string' or type(agent_pane) ~= 'string' then return end
+  rex_call({ 'api', 'call', '-s', vim.env.REX_BLOCK, 'session.view' }, function(view)
+    for _, tab in ipairs(view and view.windows or {}) do
+      -- Pane names are unique, so finding both anywhere in the tab's
+      -- description is enough; how Rex nests its layout does not matter.
+      local described = vim.json.encode(tab)
+      if described:find(vim.env.REX_BLOCK, 1, true) and described:find(agent_pane, 1, true) then
+        return work_in(folder)
+      end
+    end
+  end)
+end
+
 vim.api.nvim_create_autocmd('LspAttach', {
   callback = function(ev)
     local client = assert(vim.lsp.get_client_by_id(ev.data.client_id))
