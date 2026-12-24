@@ -23,11 +23,27 @@ rex.set("resume.trust.amp_last", {
 -- of the pane the key was pressed in, and its pane closes when the program
 -- ends. All are in the command palette too. A tool that is not installed
 -- leaves its pane open on the shell's "command not found", which says why.
+--
+-- Claude Code never leaves the folder it was started in, even when its session
+-- moves into a worktree, so for its pane Rex would name the start folder.
+-- claude/follow-agent.sh notes the session's real folder in a file named after
+-- the pane: the process the note belongs to, then the folder. A note left by
+-- an earlier program in the same pane is told by that first line.
+local function agent_folder(block_id, pid)
+  local state = os.getenv("XDG_STATE_HOME") or (os.getenv("HOME") .. "/.local/state")
+  local note = io.open(state .. "/claude-code/folder-" .. block_id:gsub("^block:", ""))
+  if not note then return nil end
+  local owner, folder = note:read("*l"), note:read("*l")
+  note:close()
+  if tonumber(owner) == pid and folder and folder ~= "" then return folder end
+end
+
 local function float(ctx, label, command, env)
   -- The folder of whatever runs in that pane. Left out when Rex does not know
   -- it; the new pane then starts in the home folder.
   local process = rex.block.call("com.superlogical.terminal", "process", { block_id = ctx.block_id })
-  local folder = process and process.foreground and process.foreground.cwd
+  local running = process and process.foreground
+  local folder = running and (agent_folder(ctx.block_id, running.pid) or running.cwd)
   -- Over the tab that pane is in; left out, Rex uses the tab in front.
   local placed = rex.session.describe_block { block_id = ctx.block_id }
   local made, err = rex.session.new_layer {

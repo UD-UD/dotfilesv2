@@ -78,5 +78,14 @@ coding agents that run in their own terminal panes.
   worktree is one), it changes its working folder to the top of that project
   and drops the TypeScript server it had for the one it left. A `cd` into a
   subfolder of the same project is ignored on purpose.
-- CwdChanged is known to fire for a `cd`; whether it also fires for
-  EnterWorktree is not documented, hence the PostToolUse entry.
+- CwdChanged fires for a `cd` but not for EnterWorktree or ExitWorktree (tried
+  with Claude Code 2.1.358); for those only the PostToolUse entry fires, and
+  its `cwd` is already the folder the session moved to.
+- **Floating panes opened from the Claude Code pane.** Rex starts a floating
+  pane in the folder of the program in the pane the key was pressed in, and
+  Claude Code's own process never leaves the folder it was started in. So the
+  hook script also notes the session's folder in
+  `~/.local/state/claude-code/folder-<pane>` (the Claude Code process id, then
+  the folder; needs `jq`), and `float()` in Rex's `init.lua` uses the note when
+  its process id is the one running in the pane. Notes of ended sessions are
+  removed the next time the hook runs.
