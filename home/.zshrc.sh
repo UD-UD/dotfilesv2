@@ -17,6 +17,8 @@ setopt INTERACTIVE_COMMENTS   # Allow comments in interactive shells
 
 # ─── Early Secrets Loading ─────────────────────────────────────────────────
 # Load secrets early for tools that need them during initialization
+# Readable by group or others? Tighten it. The glob test spawns nothing.
+() { (( $# )) && chmod 600 "$1" } "$HOME"/.secrets(N-A,N-R)
 [[ -f "$HOME/.secrets" ]] && source "$HOME/.secrets"
 
 # ─── Homebrew ───────────────────────────────────────────────────────────────
@@ -34,10 +36,28 @@ if ! command -v brew &>/dev/null && [[ -z "$HOMEBREW_PREFIX" ]]; then
   fi
 fi
 
+# In a login shell, /etc/zprofile (path_helper) runs after .zshenv and moves the
+# system folders ahead of Homebrew, and the block above then skips because brew
+# is found. Put Homebrew back just before them; whatever is already in front
+# (e.g. a Node version manager) stays in front.
+if [[ -n "$HOMEBREW_PREFIX" ]]; then
+  () {
+    local brew_at=${path[(ie)$HOMEBREW_PREFIX/bin]}
+    (( brew_at <= $#path && brew_at < ${path[(ie)/usr/bin]} )) && return
+    local -a brew_dirs=("$HOMEBREW_PREFIX/bin" "$HOMEBREW_PREFIX/sbin")
+    local at=${path[(i)(/usr/local/bin|/usr/bin)]}
+    local -a before=("${(@)path[1,at-1]}") after=("${(@)path[at,-1]}")
+    path=("${(@)before:|brew_dirs}" "${brew_dirs[@]}" "${(@)after:|brew_dirs}")
+  }
+fi
+
 # ─── Dotfiles Path ──────────────────────────────────────────────────────────
 # Auto-detect dotfiles location
 if [[ -n "$DOTFILES" ]]; then
   : # Use existing DOTFILES env var
+elif [[ -f "${${(%):-%x}:A:h:h}/terminal/start.sh" ]]; then
+  # This file is <repo>/home/.zshrc.sh, reached through the ~/.zshrc symlink
+  DOTFILES="${${(%):-%x}:A:h:h}"
 elif [[ -d "$HOME/dotfiles/dotfilesv2" ]]; then
   DOTFILES="$HOME/dotfiles/dotfilesv2"
 elif [[ -d "$HOME/dotfilesv2" ]]; then
@@ -124,8 +144,11 @@ if command -v zoxide &>/dev/null; then
 fi
 
 # ─── Environment Variables ──────────────────────────────────────────────────
-export EDITOR="${EDITOR:-nvim}"
-export VISUAL="${VISUAL:-nvim}"
+# Neovim only if it is there, so the edit helpers still work without it
+if (( $+commands[nvim] )); then default_editor=nvim; else default_editor=vim; fi
+export EDITOR="${EDITOR:-$default_editor}"
+export VISUAL="${VISUAL:-$default_editor}"
+unset default_editor
 export GPG_TTY="${TTY:-$(tty 2>/dev/null || echo '')}"
 
 # ─── Useful Aliases ─────────────────────────────────────────────────────────
@@ -145,6 +168,19 @@ alias -g CNT='| wc -l'
 alias zshrc='${EDITOR:-nvim} ~/.zshrc'
 alias zshreload='exec zsh'
 alias zc='rm -f ~/.zcompdump*; exec zsh'  # Clear completion cache
+
+# Quick question: searchable list of keys and commands (Rex, Neovim, lazygit,
+# aliases). In Rex it opens in a floating pane, the same one Cmd+/ opens.
+function qq() {
+  if [[ -n "$REX_BLOCK" ]] && command -v rex &>/dev/null; then
+    rex do quick_help
+  elif command -v nvim &>/dev/null; then
+    NVIM_FILE_PANE=help nvim
+  else
+    echo "qq: the quick-help list needs Neovim, which is not installed."
+    return 1
+  fi
+}
 
 # Add new alias helper (aa = add alias)
 # Opens ~/.zshrc.local for machine-specific aliases
@@ -247,7 +283,8 @@ function diff() {
 }
 
 # Terminal settings
-stty icrnl  # Fixes <Return> key issues with some keyboards
+# Fixes <Return> key issues with some keyboards. stty needs a real terminal.
+if [[ -t 0 ]]; then stty icrnl; fi
 
 # ─── Profiling (uncomment to debug slow startup) ────────────────────────────
 # zprof

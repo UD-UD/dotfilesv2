@@ -207,14 +207,14 @@ ${CYAN}━━━ GIT IDENTITY MANAGEMENT (Multi-Account Support) ━━━━━
 
   ${GREEN}For multiple GitHub accounts (personal, work, client, etc.)${NC}
 
-  ${YELLOW}git clone${NC} ${MAGENTA}<url>${NC}  Prompts for identity selection on every clone
+  ${YELLOW}gclone ${MAGENTA}<url>${NC}    Clone, choosing which identity to use
   ${YELLOW}gidentities${NC}     List all configured identities
   ${YELLOW}gidentity-add${NC}   Add a new identity (alias, name, email)
 
   ${GREEN}How it works:${NC}
     • Configure during bootstrap or use ${YELLOW}gidentity-add${NC}
     • Identities stored in ${MAGENTA}~/.git-identities${NC}
-    • Each clone prompts: "Which identity?" (personal, work, etc.)
+    • ${YELLOW}gclone${NC} prompts: "Which identity?" (plain git clone does not)
     • Selected identity set in ${GREEN}local${NC} repo config (not global)
     • Example: Clone work repo → select "work" → commits use work email
 
