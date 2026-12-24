@@ -903,6 +903,7 @@ vim.diagnostic.config({ virtual_text = true }) -- errors shown at the end of the
 -- code help at all.
 
 -- In the owning Neovim:
+local helper_installed = vim.fn.executable('typescript-language-server') == 1
 local help_panes = {} -- a pane's address → the connection to it
 local help_readers = {} -- a file → the addresses of the panes showing it
 
@@ -939,11 +940,14 @@ end
 -- it with Command+P) passes it on to the Neovim it was opened from.
 function _G.CodeHelpWake(file, address)
   if is_file_pane then return tell_parent('CodeHelpWake', { file, address }) end
-  load_for_help(file, address)
+  if helper_installed then load_for_help(file, address) end
 end
 
 function _G.CodeHelpAsk(address, id, file, method, params)
   if is_file_pane then return tell_parent('CodeHelpAsk', { address, id, file, method, params }) end
+  -- With no helper on this machine the pane is told so at once: waiting for
+  -- one to start would hold every K and gd there for seconds.
+  if not helper_installed then return tell_pane(address, 'CodeHelpAnswer', { id, vim.NIL, vim.NIL }) end
   local buf, waited = load_for_help(file, address), 0
   local function ask()
     local helper = vim.lsp.get_clients({ bufnr = buf, name = 'ts_ls' })[1]
@@ -953,7 +957,7 @@ function _G.CodeHelpAsk(address, id, file, method, params)
       end, buf)
     end
     waited = waited + 1
-    -- No helper after five seconds: this machine has none installed.
+    -- No helper after five seconds: it could not start for this file.
     if waited > 50 then return tell_pane(address, 'CodeHelpAnswer', { id, vim.NIL, vim.NIL }) end
     vim.defer_fn(ask, 100)
   end
@@ -964,9 +968,9 @@ end
 local help_waiting, help_last, help_marks = {}, 0, nil
 
 function _G.CodeHelpAnswer(id, failure, answer)
-  local done = help_waiting[id]
+  local answered = help_waiting[id]
   help_waiting[id] = nil
-  if done then done(failure ~= vim.NIL and failure or nil, answer ~= vim.NIL and answer or nil) end
+  if answered then answered(failure ~= vim.NIL and failure or nil, answer ~= vim.NIL and answer or nil) end
 end
 
 function _G.CodeHelpMarks(marks)
@@ -987,12 +991,18 @@ local function stand_in(dispatchers)
   local closed = false
   help_marks = dispatchers.notification
   return {
-    request = function(method, params, done)
+    request = function(method, params, done, arrived)
       help_last = help_last + 1
       local id = help_last
+      -- Neovim keeps each question on a list of those still open until it is
+      -- told the answer has arrived; untold, that list would only ever grow.
+      local function answered(failure, answer)
+        if arrived then arrived(id) end
+        done(failure, answer)
+      end
       if method == 'initialize' then
         vim.schedule(function()
-          done(nil, {
+          answered(nil, {
             capabilities = {
               textDocumentSync = { openClose = true, change = 0 }, -- told of a file opened, not of typing
               hoverProvider = true,
@@ -1009,9 +1019,9 @@ local function stand_in(dispatchers)
         shared_questions[method]
         and tell_parent('CodeHelpAsk', { vim.v.servername, id, vim.uri_to_fname(params.textDocument.uri), method, params })
       then
-        help_waiting[id] = done
+        help_waiting[id] = answered
       else
-        vim.schedule(function() done(nil, nil) end)
+        vim.schedule(function() answered(nil, nil) end)
       end
       return true, id
     end,
@@ -1034,7 +1044,7 @@ if is_file_pane then
     filetypes = { 'javascript', 'javascriptreact', 'typescript', 'typescriptreact' },
   })
   vim.lsp.enable('shared_help')
-elseif vim.fn.executable('typescript-language-server') == 1 then
+elseif helper_installed then
   -- Skipped on a machine without the server (npm i -g typescript-language-server
   -- typescript) rather than erroring on every file opened.
   vim.lsp.config('ts_ls', {
@@ -1063,7 +1073,10 @@ end
 -- An agent also steps into subfolders of the same project all the time
 -- (cd packages/web); following those would narrow the folder view under the
 -- reader and make the helper read the whole project again on every step.
-local function project_of(folder) return vim.fs.normalize(vim.fs.root(folder, '.git') or folder) end
+local function project_of(folder)
+  -- A `$` in a folder's name is part of the name, not a variable to fill in.
+  return vim.fs.normalize(vim.fs.root(folder, '.git') or folder, { expand_env = false })
+end
 
 local function work_in(folder)
   if vim.fn.isdirectory(folder) == 0 then return end
@@ -1075,7 +1088,8 @@ local function work_in(folder)
   -- new one starts when a pane next opens a file.
   for file in pairs(help_readers) do
     local buf = vim.fn.bufnr(file)
-    if buf ~= -1 and vim.fn.bufwinid(buf) == -1 and not vim.bo[buf].modified then
+    -- Only a copy no window shows, in this tab or any other.
+    if buf ~= -1 and #vim.fn.win_findbuf(buf) == 0 and not vim.bo[buf].modified then
       pcall(vim.api.nvim_buf_delete, buf, { force = true })
     end
   end
