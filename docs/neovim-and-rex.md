@@ -78,6 +78,16 @@ coding agents that run in their own terminal panes.
   worktree is one), it changes its working folder to the top of that project
   and drops the TypeScript server it had for the one it left. A `cd` into a
   subfolder of the same project is ignored on purpose.
+- **A removed folder is left.** An agent that is done removes its worktree,
+  and a Neovim still in it has no working folder at all (`vim.uv.cwd()` is
+  nil, `getcwd()` is empty). It moves to the project of the nearest folder
+  that is still there: at once when the project watcher reports the removal
+  (before the folder view's own check 100 ms later, which fails on a missing
+  folder), otherwise the next time Neovim is used or started. A hook call
+  that arrives first moves it to the session's folder as usual. The shell
+  does the same before each prompt (`_leave-removed-folder` in
+  `terminal/start.sh`), going to the nearest folder still there, not to the
+  top of a project; a folder that was only renamed is not left.
 - CwdChanged fires for a `cd` but not for EnterWorktree or ExitWorktree (tried
   with Claude Code 2.1.358); for those only the PostToolUse entry fires, and
   its `cwd` is already the folder the session moved to.
