@@ -32,22 +32,29 @@ link() {
   local from="$1"
   local to="$2"
 
-  # A real file or directory is moved aside, never removed
-  if [[ -e "$to" ]] && [[ ! -L "$to" ]]; then
-    # Reached through a linked parent folder, this is the repo's own copy
-    if [[ "$to" -ef "$from" ]]; then
-      echo "  Already linked: $to"
-      return
-    fi
+  # Already the repo's own copy: linked here, or reached through a linked
+  # parent folder. Left alone, so running this again changes nothing.
+  if [[ -e "$to" ]] && [[ "$to" -ef "$from" ]]; then
+    echo "  Already linked: $to"
+    return
+  fi
 
-    local kind="file"
-    [[ -d "$to" ]] && kind="directory"
+  # Something of the person's own is in the way: a real file or directory, or
+  # a link they made to somewhere else (their own config, another dotfiles
+  # repo). It is asked about and moved aside, never removed. Only a link that
+  # points nowhere, or into this repo, is replaced without asking.
+  local old_target=""
+  [[ -L "$to" ]] && old_target="$(readlink "$to")"
+  if [[ -e "$to" ]] && [[ "$old_target" != "$dotfiles"/* ]]; then
+    local kind="real file"
+    [[ -d "$to" ]] && kind="real directory"
+    [[ -n "$old_target" ]] && kind="link to $old_target"
     local saved="$BACKUP_DIR/HOME/${to#"$HOME"/}"
 
     echo ""
-    echo "  Warning: '$to' exists and is not a symlink."
-    echo "  This is a real $kind that will be moved to: $saved"
-    read -p "  Replace with symlink? [y/N] " confirm
+    echo "  Warning: '$to' exists and is not a link into these dotfiles."
+    echo "  This is a $kind; it will be moved to: $saved"
+    read -p "  Replace with symlink? [y/N] " confirm || confirm=n # no answer is a no
     if [[ ! "$confirm" =~ ^[Yy]$ ]]; then
       echo "  Skipping: $to"
       return

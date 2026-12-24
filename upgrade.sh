@@ -119,8 +119,8 @@ fi
 # ─── Link What the Repo Added ──────────────────────────────────────────────
 # A file or folder added to the repo since this machine was set up has no link
 # yet, so pulling it changes nothing here. Linking again is safe to repeat: a
-# link that is already right is simply made again, and a real file in the way
-# is asked about and moved aside, never deleted.
+# link that is already right is left alone, and a real file, or a link the
+# person made to somewhere else, is asked about and moved aside, never deleted.
 print_header "Link New Dotfiles"
 
 if confirm "Link anything the repo has added since setup?"; then
