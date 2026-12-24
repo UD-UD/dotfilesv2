@@ -290,6 +290,8 @@ Notes:
 
 `pair` splits the pane: Claude Code stays on the left, the Neovim folder view
 opens on the right. Anything after `pair` goes to `claude` (`pair --resume`).
+Running `pair` again in the same tab reuses the folder view that is already
+open.
 
 When Claude Code moves into another project — a git worktree it starts work in,
 or back out of one — the folder view in the same tab moves to the top of that
@@ -344,6 +346,8 @@ dotfilesv2/
 │   ├── claude_hooks.sh     # Adds the Claude Code hook entries
 │   ├── backup.sh           # Backup before changes
 │   └── revert.sh           # Revert to backup
+├── docs/
+│   └── neovim-and-rex.md   # How the Neovim, Rex and Claude Code side fits together
 ├── bootstrap.sh            # Full setup script
 └── CLAUDE.md              # AI assistant context
 ```
