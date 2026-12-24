@@ -78,16 +78,24 @@ print_header "Update Dotfiles Repository"
 
 cd "$DOTFILES_DIR"
 
-# Check for uncommitted changes
-if [[ -n "$(git status --porcelain 2>/dev/null)" ]]; then
+STASHED=false
+
+# Check for uncommitted changes. Only tracked ones: a plain stash leaves
+# untracked files alone, and they do not stop a pull.
+if [[ -n "$(git status --porcelain --untracked-files=no 2>/dev/null)" ]]; then
   print_warning "You have uncommitted changes in dotfiles"
   echo ""
-  git status --short
+  git status --short --untracked-files=no
   echo ""
   if confirm "Stash changes and continue?" "n"; then
+    # "stash push" exits 0 even when it saves nothing (e.g. only a submodule
+    # moved), and popping then would restore someone's older stash.
+    stash_before=$(git rev-parse -q --verify refs/stash || true)
     git stash push -m "Auto-stash before upgrade $(date +%Y%m%d_%H%M%S)"
-    print_success "Changes stashed"
-    STASHED=true
+    if [[ "$(git rev-parse -q --verify refs/stash || true)" != "$stash_before" ]]; then
+      print_success "Changes stashed"
+      STASHED=true
+    fi
   else
     print_warning "Skipping repo update"
     SKIP_REPO=true
@@ -102,6 +110,7 @@ if [[ "$SKIP_REPO" != true ]]; then
     print_error "Failed to update dotfiles"
     if [[ "$STASHED" == true ]]; then
       git stash pop
+      STASHED=false
     fi
   fi
 fi
@@ -115,7 +124,7 @@ echo "    • zsh-autosuggestions"
 echo "    • zsh-completions"
 echo ""
 
-if confirm "Update plugins to latest versions?"; then
+if confirm "Sync plugins to the versions this repo pins?"; then
   print_step "Verifying submodule URLs..."
 
   # Verify submodule URLs match expected sources (security check)
@@ -141,8 +150,17 @@ if confirm "Update plugins to latest versions?"; then
 
   print_step "Updating submodules..."
   git submodule update --init --recursive
-  git submodule update --remote --merge
-  print_success "Plugins updated"
+  print_success "Plugins match the pinned versions"
+
+  # Defaults to No: this code is sourced by every new shell.
+  echo ""
+  echo "  You can also move the plugins to the newest upstream versions. That pulls"
+  echo "  new, unreviewed add-on code which then runs in every shell."
+  echo ""
+  if confirm "Pull the newest plugin code?" "n"; then
+    git submodule update --remote --merge
+    print_success "Plugins moved to newest"
+  fi
 fi
 
 # ─── Update Homebrew ───────────────────────────────────────────────────────
@@ -164,6 +182,8 @@ else
     "git-delta"
     "gh"
     "neovim"
+    "lazygit"
+    "tree-sitter-cli"
     "fnm"
   )
 
@@ -173,6 +193,28 @@ else
   echo ""
   echo "  Checking for outdated packages..."
   echo ""
+
+  # A package added to the list after this machine was set up is not outdated,
+  # only absent, so the upgrade below would never bring it in.
+  INSTALLED=$(brew list --formula -1 2>/dev/null || echo "")
+  MISSING=()
+  for pkg in "${PACKAGES[@]}"; do
+    if ! echo "$INSTALLED" | grep -q "^$pkg\$"; then
+      MISSING+=("$pkg")
+    fi
+  done
+
+  if [[ ${#MISSING[@]} -gt 0 ]]; then
+    echo "  Not installed on this machine yet: ${MISSING[*]}"
+    echo ""
+    if confirm "Install them?"; then
+      for pkg in "${MISSING[@]}"; do
+        print_step "Installing $pkg..."
+        brew install "$pkg" || print_warning "Failed to install $pkg (continuing...)"
+      done
+    fi
+    echo ""
+  fi
 
   # Get list of outdated packages
   OUTDATED=$(brew outdated --formula 2>/dev/null || echo "")
