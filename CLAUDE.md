@@ -481,9 +481,12 @@ their own terminal panes. Key points:
   every listening Neovim. `~/.claude/settings.json` is the person's own and is
   never linked: `etc/claude_hooks.sh`, run by `bootstrap.sh` and `upgrade.sh`,
   adds the missing entries with `jq` after asking, and writes nothing unless
-  the result still holds every key the file had. A Neovim in the same Rex tab as the session changes
-  its working folder to match and drops the TypeScript server it had for the
-  folder it left. CwdChanged is known to fire for a `cd`; whether it also
+  the result still holds every key the file had. A Neovim in the same Rex tab
+  as the session moves between projects only: when the session's folder is in
+  another project (another git root — a worktree is one), it changes its
+  working folder to the top of that project and drops the TypeScript server
+  it had for the one it left. A `cd` into a subfolder of the same project is
+  ignored on purpose. CwdChanged is known to fire for a `cd`; whether it also
   fires for EnterWorktree is not documented, hence the PostToolUse entry.
 
 ### Starship prompt settings

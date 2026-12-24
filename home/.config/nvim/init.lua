@@ -1058,9 +1058,17 @@ end
 -- folder view follows the working folder by itself, and so does everything Rex
 -- opens from this pane, since Rex starts a search or lazygit in the folder of
 -- the program running in the pane.
+--
+-- It moves between projects only, to the top of the one the agent is now in.
+-- An agent also steps into subfolders of the same project all the time
+-- (cd packages/web); following those would narrow the folder view under the
+-- reader and make the helper read the whole project again on every step.
+local function project_of(folder) return vim.fs.normalize(vim.fs.root(folder, '.git') or folder) end
+
 local function work_in(folder)
-  folder = vim.fs.normalize(folder)
-  if vim.fn.isdirectory(folder) == 0 or folder == vim.fs.normalize(vim.fn.getcwd()) then return end
+  if vim.fn.isdirectory(folder) == 0 then return end
+  folder = project_of(folder)
+  if folder == project_of(vim.fn.getcwd()) then return end
   vim.cmd.cd(vim.fn.fnameescape(folder))
   -- The helper has read the project that was left, which is of no use here.
   -- It goes, with the unseen copies of files it was reading for the panes; a

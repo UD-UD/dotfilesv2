@@ -291,10 +291,11 @@ Notes:
 `pair` splits the pane: Claude Code stays on the left, the Neovim folder view
 opens on the right. Anything after `pair` goes to `claude` (`pair --resume`).
 
-When Claude Code moves into another folder — a git worktree it starts work in,
-or back out of one — the folder view in the same tab moves with it, and so do
-the searches and lazygit opened from either pane, since each starts in the
-folder its pane is in. This needs three entries in Claude Code's own settings.
+When Claude Code moves into another project — a git worktree it starts work in,
+or back out of one — the folder view in the same tab moves to the top of that
+project, and so do the searches and lazygit opened from either pane, since each
+starts in the folder its pane is in. Stepping into a subfolder of the same
+project does not move it. This needs three entries in Claude Code's own settings.
 Setup and upgrade offer to add them; to do it at any other time, run:
 
 ```bash
