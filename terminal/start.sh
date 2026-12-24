@@ -85,6 +85,27 @@ if [[ "$TERM_PROGRAM" == 'Apple_Terminal' ]] && [[ -z "$TMUX" ]]; then
   add-zsh-hook precmd _terminal-set-proxy-icon
 fi
 
+# ─── A folder removed under the shell ───────────────────────────────────────
+# An agent that is done removes its worktree, and a shell may still be in it:
+# git and most other commands then fail until the shell is moved by hand.
+# Before each prompt, a shell whose folder is gone steps up to the nearest one
+# that is still there. One that was started in a removed folder cannot tell
+# where it was (PWD is "."), and goes home.
+function _leave-removed-folder {
+  [[ $PWD == /* && . -ef $PWD ]] && return
+  # Renamed, or reached through a link that now points elsewhere: the folder
+  # is still there under another name, and the shell stays in it.
+  local real=$(pwd -P 2>/dev/null)
+  if [[ $real == /* && . -ef $real ]]; then cd -- $real; return; fi
+  local still_there=$PWD
+  [[ $still_there == /* ]] || still_there=$HOME
+  while [[ ! -d $still_there ]]; do still_there=${still_there:h}; done
+  # A folder removed and made again under the same name is just entered anew.
+  [[ $still_there == $PWD ]] || print -r -- "This folder has been removed; now in ${(D)still_there}"
+  cd -- $still_there
+}
+add-zsh-hook precmd _leave-removed-folder
+
 # ─── Colors for ls ──────────────────────────────────────────────────────────
 # BSD ls (macOS default)
 export LSCOLORS='exfxcxdxbxGxDxabagacad'
