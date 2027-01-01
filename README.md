@@ -271,6 +271,7 @@ to the next best thing, or is simply not offered.
 | Lazygit | Cmd+Shift+G, in a floating pane; `e` opens Neovim beside it | Type `lazygit`; `e` opens git's editor | Type `lazygit`; `e` opens git's editor |
 | `pair`: Claude Code with the folder view in a pane beside it | Yes | Starts Claude Code alone | Starts Claude Code alone |
 | Folder view follows Claude Code into a worktree | Yes, for a folder view in the same tab | No | No |
+| Amp's code reviews, asked for by Claude Code, run in a pane beside it | Yes, with the `se` plugin | No: they run out of sight | No: they run out of sight |
 | Claude and Amp sessions come back after a restart | Yes | No | No |
 | Live theme switch (`gtheme`) and low-DPI font (`gfont`) | No | Yes | No |
 | Look (font, theme, icons) set up by this repo | Settings file only; fonts and theme are set in the app | Yes: config and four themes | No: set a Nerd Font and a theme in the app |
@@ -315,6 +316,20 @@ keeps a copy of it as it was. To add them by hand instead, these go in the
 ```
 
 If `SessionStart` is already there, add the entry to its list instead.
+
+### Watching Amp review code (Rex)
+
+With the [`se` plugin](https://github.com/UD-UD/staff-engineer-plugin) for
+Claude Code, Amp reviews what Claude wrote. In Rex that review runs in Amp's own
+window, in a pane beside Claude Code that opens by itself and leaves the keyboard
+where it is. Watch it, or type your own thoughts into it: Amp takes them into
+account, and can read the code there afterwards too. A second review of the same
+branch goes on in the same window. Esc twice stops it; closing the pane does not,
+the review then finishes out of sight.
+
+Nothing needs to be set up beyond the links that setup and upgrade make. To have
+reviews run out of sight, put `export SE_CONSULT_WINDOW=` (with nothing after the
+`=`) in `~/.zshenv.local`.
 
 ## Directory Structure
 
