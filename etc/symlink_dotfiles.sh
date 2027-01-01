@@ -128,6 +128,7 @@ echo "=== Linking Claude Code files ==="
 # it holds machine-specific state; only portable files are symlinked in).
 link "$dotfiles/claude/statusline-command.sh" "$HOME/.claude/statusline-command.sh"
 link "$dotfiles/claude/follow-agent.sh" "$HOME/.claude/follow-agent.sh"
+link "$dotfiles/claude/amp-window.sh" "$HOME/.claude/amp-window.sh"
 
 echo ""
 echo "=== Linking VS Code settings ==="
