@@ -113,12 +113,18 @@ coding agents that run in their own terminal panes.
   shows nothing (tried 2027-01-01).
 - One window for each Claude Code pane, noted in
   `~/.local/state/claude-code/amp-window-<pane>` (the Amp pane, then the
-  thread). Another thread takes the window's place.
+  thread). Another thread takes the window's place, also when Amp is still
+  answering the person there; what was said stays in the thread.
 - **It reads Amp's screen**, as Amp has no other way to ask: the bottom edge of
   the input box is a plain `╰──` while Amp waits and holds a word such as
   `Streaming` while it works, and text above it between `│` is a line being
-  typed. If a new Amp draws this differently, `ask` fails and the plugin runs
-  Amp out of sight: look here first when the window stops appearing.
+  typed. If a new Amp draws this differently, `ask` fails, closes the pane it
+  opened and the plugin runs Amp out of sight: look here first when the window
+  stops appearing.
+- **A window that was there already is never closed for a failure**, as the
+  person may be in the middle of something, such as a question Amp asks them.
+  It keeps its thread to itself, so that one review runs out of sight in a
+  thread of its own; the next one goes on in the window's.
 - A line being typed, or a turn still running, gets 20 seconds; then the request
   is typed after it. Esc twice is how Amp is stopped.
 - Like the folder view, it leaves sessions started from inside another one
