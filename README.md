@@ -324,9 +324,11 @@ Claude Code, Amp reviews what Claude wrote. In Rex that review runs in Amp's own
 window, in a pane beside Claude Code that opens by itself and leaves the keyboard
 where it is. Watch it, or type your own thoughts into it: Amp takes them into
 account, and can read the code there afterwards too. A second review of the same
-branch goes on in the same window. Two reviews at once are stacked, the second
-below the first; a window nobody is using is taken for the next review. Esc twice stops it; closing the pane does not,
-the review then finishes out of sight.
+branch goes on in the same window. Esc twice stops a review; closing its pane
+does not, it then finishes out of sight.
+
+Two reviews at once are stacked, the second below the first. A pane nobody is
+using is taken for the next review, so they do not pile up.
 
 Nothing needs to be set up beyond the links that setup and upgrade make. To have
 reviews run out of sight, put `export SE_CONSULT_WINDOW=` (with nothing after the

@@ -29,6 +29,7 @@ thread=$2
 notes="${XDG_STATE_HOME:-$HOME/.local/state}/claude-code"
 note="$notes/amp-window-${REX_BLOCK#block:}"
 lock="$notes/amp-lock-${REX_BLOCK#block:}"
+next_note="$notes/amp-next-${REX_BLOCK#block:}"
 
 # A pane is gone once it is closed or Amp in it has ended.
 there() { [ -n "$1" ] && rex block inspect "$1" >/dev/null 2>&1 </dev/null; }
@@ -96,7 +97,7 @@ take_turn() {
   until ln -s "$$" "$lock" 2>/dev/null; do
     tries=$((tries + 1))
     [ $tries -gt 100 ] && return 1
-    kill -0 "$(readlink "$lock")" 2>/dev/null || rm -f "$lock"
+    holder=$(readlink "$lock") && ! kill -0 "$holder" 2>/dev/null && rm -f "$lock"
     sleep 0.2
   done
   trap 'rm -f "$lock"' EXIT
@@ -120,7 +121,7 @@ note_down() { # pane
       fi
     done <"$note"
     [ -n "$known" ] || echo "$1 $thread $PPID"
-  } >"$note.new" && mv "$note.new" "$note"
+  } >"$next_note" && mv "$next_note" "$note"
 }
 
 # Opens a pane for the thread, without taking the keyboard: in the place of one
