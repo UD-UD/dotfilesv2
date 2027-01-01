@@ -111,10 +111,15 @@ coding agents that run in their own terminal panes.
 - **The review has to run inside the window.** Amp refuses a thread that is
   open in another Amp, and a window opened on a thread a script is running
   shows nothing (tried 2027-01-01).
-- One window for each Claude Code pane, noted in
-  `~/.local/state/claude-code/amp-window-<pane>` (the Amp pane, then the
-  thread). Another thread takes the window's place, also when Amp is still
-  answering the person there; what was said stays in the thread.
+- **Where the panes go:** the first opens to the right of Claude Code. When
+  another thread needs one while that is in use, it goes below the first. In use
+  means: a review is waiting for its answer there, Amp is at work, or there is
+  text in its input box. A pane that is not in use is closed for the next
+  thread, so that they do not pile up; what was said stays in the Amp thread.
+- They are noted in `~/.local/state/claude-code/amp-window-<Claude Code pane>`,
+  one line each: the pane, its thread and the process of the review that asked
+  last. While that process lives, the pane is not taken. `amp-lock-<pane>` is
+  there for a second at most, while a review chooses its pane.
 - **It reads Amp's screen**, as Amp has no other way to ask: the bottom edge of
   the input box is a plain `╰──` while Amp waits and holds a word such as
   `Streaming` while it works, and text above it between `│` is a line being
