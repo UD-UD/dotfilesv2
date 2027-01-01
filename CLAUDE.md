@@ -431,7 +431,8 @@ without any installer changes. Key points:
 ### Editor: Neovim
 One file, `home/.config/nvim/init.lua`, with Rex's settings beside it in
 `home/.config/rex/`. **Read [`docs/neovim-and-rex.md`](docs/neovim-and-rex.md)
-before changing either, `claude/follow-agent.sh` or `etc/claude_hooks.sh`**: it
+before changing either, `claude/follow-agent.sh`, `claude/amp-window.sh` or
+`etc/claude_hooks.sh`**: it
 holds how the floating panes, the shared TypeScript server and the folder view
 that follows Claude Code fit together. Two rules worth having here:
 - `nvim-pack-lock.json` pins the add-ons and **must stay committed**.

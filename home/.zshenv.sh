@@ -26,3 +26,10 @@ if ! command -v brew &>/dev/null && [[ -z "$HOMEBREW_PREFIX" ]]; then
     eval "$($HOME/homebrew/bin/brew shellenv)" 2>/dev/null || true
   fi
 fi
+
+# In Rex, the se plugin of Claude Code shows Amp's reviews in a pane beside it
+# (claude/amp-window.sh). Without this, or with it set to nothing, Amp runs out
+# of sight.
+if [[ -n "$REX_BLOCK" && -z "${SE_CONSULT_WINDOW+set}" && -x "$HOME/.claude/amp-window.sh" ]]; then
+  export SE_CONSULT_WINDOW="$HOME/.claude/amp-window.sh"
+fi

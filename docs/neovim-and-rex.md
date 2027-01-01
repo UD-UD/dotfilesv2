@@ -1,8 +1,8 @@
 # Neovim, Rex and working beside Claude Code
 
 How the editor side of these dotfiles is put together. Read this before
-changing `home/.config/nvim/`, `home/.config/rex/`, `claude/follow-agent.sh`
-or `etc/claude_hooks.sh`. It lives here, not in `CLAUDE.md`, because that file
+changing `home/.config/nvim/`, `home/.config/rex/`, `claude/follow-agent.sh`,
+`claude/amp-window.sh` or `etc/claude_hooks.sh`. It lives here, not in `CLAUDE.md`, because that file
 is loaded whole into every session.
 
 Neovim is configured in one file, `home/.config/nvim/init.lua`; the whole
@@ -99,3 +99,39 @@ coding agents that run in their own terminal panes.
   the folder; needs `jq`), and `float()` in Rex's `init.lua` uses the note when
   its process id is the one running in the pane. Notes of ended sessions are
   removed the next time the hook runs.
+
+## Amp's reviews in a window
+
+- `claude/amp-window.sh`, linked into `~/.claude/`, shows Amp at work for the
+  `se` plugin (its `scripts/consult`). `home/.zshenv.sh` names it in
+  `SE_CONSULT_WINDOW`, in Rex only. The plugin decides what Amp is asked, in
+  which thread and in which folder, and reads the answer from the thread; the
+  script only opens the pane, types one line and says whether Amp is at work.
+  The plugin's README describes the three calls.
+- **The review has to run inside the window.** Amp refuses a thread that is
+  open in another Amp, and a window opened on a thread a script is running
+  shows nothing (tried 2027-01-01).
+- **Where the panes go:** the first opens to the right of Claude Code. When
+  another thread needs one while that is in use, it goes below the first. In use
+  means: a review is waiting for its answer there, Amp is at work, or there is
+  text in its input box. Otherwise the next thread takes the place of one that
+  is not in use, so that they do not pile up; what was said stays in the Amp
+  thread.
+- They are noted in `~/.local/state/claude-code/amp-window-<Claude Code pane>`,
+  one line each: the pane, its thread and the process of the review that asked
+  last. While that process lives, the pane is not taken. `amp-lock-<pane>` is
+  there while a review chooses its pane.
+- **It reads Amp's screen**, as Amp has no other way to ask: the bottom edge of
+  the input box is a plain `╰──` while Amp waits and holds a word such as
+  `Streaming` while it works, and text above it between `│` is a line being
+  typed. If a new Amp draws this differently, `ask` fails, closes the pane it
+  opened and the plugin runs Amp out of sight: look here first when the window
+  stops appearing.
+- **A window that was there already is never closed for a failure**, as the
+  person may be in the middle of something, such as a question Amp asks them.
+  It keeps its thread to itself, so that one review runs out of sight in a
+  thread of its own; the next one goes on in the window's.
+- A line being typed, or a turn still running, gets 20 seconds; then the request
+  is typed after it. Esc twice is how Amp is stopped.
+- Like the folder view, it leaves sessions started from inside another one
+  alone.
