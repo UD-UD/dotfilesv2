@@ -63,9 +63,11 @@ nested() {
 }
 
 # Opens the pane, without taking the keyboard, and notes it.
+opened=""
 open_pane() { # folder command...
   folder=$1
   shift
+  opened=yes
   pane=$(rex split -b "$REX_BLOCK" --focus=false --ratio 50 --cwd "$folder" \
     --label "amp review" --json -- "$@" 2>/dev/null | jq -r '.block_ids[0] // empty')
   [ -n "$pane" ] && mkdir -p "$notes" && printf '%s %s\n' "$pane" "$thread" >"$note" || return 1
@@ -73,6 +75,13 @@ open_pane() { # folder command...
     read -r owned _ <"$old" 2>/dev/null || continue
     there "$owned" || rm -f "$old"
   done
+}
+
+# Gives up on the request. A pane opened for it goes too: an Amp left there would
+# keep the thread to itself, and the plugin could not go on in it out of sight.
+give_up() {
+  [ -n "$opened" ] && [ -n "$pane" ] && rex block close "$pane" >/dev/null 2>&1 && rm -f "$note"
+  exit 1
 }
 
 # Waits until Amp can be typed into. A turn the person started, or a line they
@@ -115,21 +124,18 @@ case "$verb" in
     line=$4
     shift 4
 
-    current=""
-    there "$pane" && current=$(edge)
-    case "$current" in
-      "╰"*)
-        if [ "$shown" != "$thread" ]; then
-          rex block close "$pane" >/dev/null 2>&1
-          open_pane "$where" "$@" || exit 1
-        fi
-        ;;
-      *) open_pane "$where" "$@" || exit 1 ;; # none, or no longer Amp: leave that one alone
-    esac
+    if ! there "$pane"; then
+      open_pane "$where" "$@" || give_up
+    elif [ "$shown" != "$thread" ]; then
+      # never two at once: the one that is not noted would keep its thread for good
+      rex block close "$pane" >/dev/null 2>&1
+      there "$pane" && exit 1
+      open_pane "$where" "$@" || give_up
+    fi
 
-    ready || exit 1
+    ready || give_up
     draft && line=" $line"
-    rex send -b "$pane" "$line" && sleep 0.5 && rex send-key -b "$pane" enter
+    rex send -b "$pane" "$line" && sleep 0.5 && rex send-key -b "$pane" enter || give_up
     ;;
 
   *) exit 1 ;;
