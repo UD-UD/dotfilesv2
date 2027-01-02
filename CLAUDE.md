@@ -69,7 +69,8 @@ Core shell configuration:
 - History settings (50k lines, dedup, share)
 - A shell whose folder has been removed steps up to the nearest one still there
 - LS_COLORS and aliases
-- Modern tool aliases (eza, bat) if installed
+- Modern tool aliases (eza, bat) if installed; `ls`, `l`, `ll` and `la` use eza
+  at a terminal only, and the plain `ls` for agents and scripts
 
 ### terminal/completion.sh
 Completion system with:
@@ -278,6 +279,11 @@ Uncomment in `.zshrc.sh`:
 ```bash
 zmodload zsh/zprof    # Top of file
 zprof                  # Bottom of file
+```
+
+### The `ls` Commands
+```bash
+./tests/test-ls.sh     # For a person at a terminal and for an agent without one
 ```
 
 ### Test Without Breaking Current Shell

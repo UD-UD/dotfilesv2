@@ -186,6 +186,9 @@ h theme    # Show your Ghostty themes
 | `la` | List all with details |
 | `tree` | Tree view |
 
+`eza` answers when you type these. Claude Code and scripts, which have no
+terminal, get the plain `ls` from the first four; `tree` is always `eza`.
+
 ### Git Shortcuts
 
 | Command | Action |
