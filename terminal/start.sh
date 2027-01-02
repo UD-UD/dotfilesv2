@@ -125,12 +125,23 @@ alias fgrep='fgrep --color=auto'
 alias egrep='egrep --color=auto'
 
 # Modern replacements (if installed)
+# eza is for a person at the terminal. Without one (Claude Code, a script) it
+# reads the names to list from its input when it is given no folder, and so waits
+# forever or lists nothing; it also reads some options of ls differently (-t, -T).
+# There the plain ls answers. tree has no plain version on macOS: it is told the
+# folder it is in.
 if command -v eza &>/dev/null; then
-  alias ls='eza --group-directories-first'
-  alias l='eza -1a'
-  alias ll='eza -lh --git'
-  alias la='eza -lah --git'
-  alias tree='eza --tree'
+  unalias ls l ll la
+  function ls { if [[ -t 0 ]]; then eza --group-directories-first "$@"; else command ls "$@"; fi }
+  function l  { if [[ -t 0 ]]; then eza -1a "$@"; else command ls -1A "$@"; fi }
+  function ll { if [[ -t 0 ]]; then eza -lh --git "$@"; else command ls -lh "$@"; fi }
+  function la { if [[ -t 0 ]]; then eza -lah --git "$@"; else command ls -lhA "$@"; fi }
+  function tree {
+    local word named=""
+    for word; do [[ -e $word ]] && named=yes; done
+    [[ -t 0 || -n $named ]] || set -- "$@" .
+    eza --tree "$@"
+  }
 fi
 
 if command -v bat &>/dev/null; then
